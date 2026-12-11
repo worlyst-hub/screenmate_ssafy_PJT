@@ -44,6 +44,7 @@ SSAFY_1학기_최종_관통프로젝트 "AI기반 보조 디지털 이용 서비
 | T-04 | Shadow DOM 오버레이 + `Alt+S` 켜고 끄기 | ✅ |
 | T-05 | 공동 스키마 `shared/` (PageModel · Command · 메시지) + 가짜 PageModel 3개 | ✅ (팀원 2 리뷰 대기) |
 | T-06 | 웹 SPA 뼈대 (라우터 10개, 로그인 상태, 공통 레이아웃, 글자 크기 조절) | ✅ |
+| T-07 | 메뉴 자리(항상 표시) + 가짜 실행기 | ✅ (팀원 2 리뷰 대기: 메뉴 ctx 약속) |
 
 ## 기술 스택
 
@@ -139,6 +140,8 @@ npm run build   # dist/ 생성 (content는 IIFE 단일 파일로 따로 빌드)
 
 (구현 세부가 SKETCH와 다르게 된 부분을 기록)
 
+- 페이지 안 메뉴 ↔ content는 같은 JS 안이라 메시지 대신 함수로 부른다: `mountMenu(container, { runCommand, toggleOverlay, isOverlayOpen })`. `RUN_COMMAND` 메시지는 background·offscreen·폰에서 오는 명령에만 사용 (SKETCH 4-4 표는 메뉴 → content도 메시지로 적혀 있음, T-07)
+- Shadow DOM 호스트는 페이지가 열리면 바로 만들고(메뉴 손잡이 항상 표시), 오버레이만 `Alt+S`로 켜고 끈다. 호스트는 클릭을 통과시키고 오버레이·메뉴만 클릭을 받는다 (T-07)
 - 확장 내부 메시지는 `{ type, payload }` 형식으로 통일 (SKETCH 4-4는 종류만 정의). `shared/messages.js`의 `createMessage`·`sendMessage`·`sendToTab`·`receiveMessage` 사용 (T-05)
 - `requirements.txt`에 `requests` 추가: `dj-rest-auth` 회원가입이 쓰는 `allauth.socialaccount`가 필요로 함 (T-02)
 
