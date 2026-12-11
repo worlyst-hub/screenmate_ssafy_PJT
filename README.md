@@ -37,7 +37,8 @@ SSAFY_1학기_최종_관통프로젝트 "AI기반 보조 디지털 이용 서비
 | 카드 | 내용 | 상태 |
 |------|------|------|
 | T-01 | 저장소 뼈대 (폴더, 버전 고정, `.env.example`) | ✅ (팀원 2 확인 대기) |
-| T-02 ~ T-05 | Django · 확장 뼈대 · 오버레이 · 공동 스키마 | ⬜ |
+| T-02 | Django 프로젝트 + 커스텀 User + 토큰 로그인 | ✅ |
+| T-03 ~ T-05 | 확장 뼈대 · 오버레이 · 공동 스키마 | ⬜ |
 
 ## 기술 스택
 
@@ -57,11 +58,21 @@ cd backend
 py -3.11 -m venv venv
 .\venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-copy .env.example .env   # .env에 실제 값 입력 (커밋 금지)
+copy .env.example .env   # .env에 실제 값 입력 (커밋 금지, 없으면 개발용 기본값 사용)
+python manage.py migrate
+python manage.py runserver   # http://127.0.0.1:8000/api/health/ → {"status": "ok"}
+python manage.py test
 ```
 
+| Method | URL | 설명 |
+|--------|-----|------|
+| POST | `/api/auth/registration/` | 회원가입 → 201 + 토큰 |
+| POST | `/api/auth/login/` · `/api/auth/logout/` | 로그인(토큰 발급) · 로그아웃 |
+| GET · PUT | `/api/users/me/settings/` | 내 설정 조회·수정 (`Authorization: Token <key>`) |
+| GET | `/api/health/` | 서버 상태 확인 |
+
 - `extension/`, `web/`도 `.env.example`을 복사해 `.env`를 만든다 (`VITE_API_BASE_URL`만 사용)
-- 서버 실행·빌드 명령은 각 뼈대(T-02, T-03)를 만든 뒤 추가
+- 확장 빌드 명령은 T-03 후 추가
 
 ---
 
@@ -101,6 +112,8 @@ copy .env.example .env   # .env에 실제 값 입력 (커밋 금지)
 ## 설계와 달라진 점
 
 (구현 세부가 SKETCH와 다르게 된 부분을 기록)
+
+- `requirements.txt`에 `requests` 추가: `dj-rest-auth` 회원가입이 쓰는 `allauth.socialaccount`가 필요로 함 (T-02)
 
 ## Git 활용 원칙과 점검
 
