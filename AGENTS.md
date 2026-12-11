@@ -63,6 +63,13 @@ docs/        기획·설계 문서
 - 공동: `extension/src/shared/`(PageModel·Command 스키마, 메시지 형식). 변경 시 PR 설명에 변경 전/후 JSON을 적고 상대 리뷰를 받는다
 - 커뮤니티(`backend/community`, `web/` 커뮤니티 페이지)는 범위 확정 후 배정
 
+## 작업 분담 (Codex · Claude Code)
+
+- **Claude Code**: 작업 카드 작성, Codex 결과 검토, README 갱신, 커밋·push
+- **Codex**: 작업 카드(`docs/tasks/T-xx.md`)대로 코드를 구현하고 완료 조건을 실행해 확인한다
+  - 커밋·push하지 않는다. 카드의 "파일" 범위 밖은 고치지 않는다. 범위 밖 수정이 필요하면 멈추고 이유를 적는다
+- 작업 카드 형식: 담당 / 목표 / 파일 / 기준(SKETCH 장) / 완료 조건 / 하지 말 것 / 수정 요청 / 상태
+
 ## 작업 원칙
 
 - 작게 바꾸고, 바꾼 이유를 설명한다. 요청받지 않은 대규모 리팩터링은 하지 않는다
