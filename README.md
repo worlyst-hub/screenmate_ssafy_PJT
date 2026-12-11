@@ -13,6 +13,7 @@ SSAFY_1학기_최종_관통프로젝트 "AI기반 보조 디지털 이용 서비
 | [AGENTS.md](./AGENTS.md) | AI 코딩 도구(Codex · Claude Code) 공통 작업 규칙 |
 | [docs/web-pages.md](./docs/web-pages.md) | 웹 SPA 10페이지 기획 (사용자 흐름, 페이지별 내용·API·상태). 팀원 2 검토 전 |
 | [docs/tasks/](./docs/tasks/) | 작업 카드 (Claude Code 작성 → Codex 구현) |
+| [docs/member2-guide.md](./docs/member2-guide.md) | 팀원 2 시작 안내: 설치 절차, 주소 모음, 개발 목록 |
 
 ## 진행 현황
 
