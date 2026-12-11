@@ -32,6 +32,13 @@ SSAFY_1학기_최종_관통프로젝트 "AI기반 보조 디지털 이용 서비
 
 ⬜ 시작 전 · 🔄 진행 중 · ✅ 완료
 
+### 작업 카드 진행
+
+| 카드 | 내용 | 상태 |
+|------|------|------|
+| T-01 | 저장소 뼈대 (폴더, 버전 고정, `.env.example`) | ✅ (팀원 2 확인 대기) |
+| T-02 ~ T-05 | Django · 확장 뼈대 · 오버레이 · 공동 스키마 | ⬜ |
+
 ## 기술 스택
 
 - Back-end: Django 5.2 · Django REST Framework (Python 3.11)
@@ -41,7 +48,20 @@ SSAFY_1학기_최종_관통프로젝트 "AI기반 보조 디지털 이용 서비
 
 ## 실행 방법
 
-(뼈대 생성 후 작성)
+개발 환경: Python 3.11(`.python-version`), Node.js 26 LTS(`.nvmrc`)
+
+### 백엔드 준비
+
+```powershell
+cd backend
+py -3.11 -m venv venv
+.\venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+copy .env.example .env   # .env에 실제 값 입력 (커밋 금지)
+```
+
+- `extension/`, `web/`도 `.env.example`을 복사해 `.env`를 만든다 (`VITE_API_BASE_URL`만 사용)
+- 서버 실행·빌드 명령은 각 뼈대(T-02, T-03)를 만든 뒤 추가
 
 ---
 
