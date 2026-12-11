@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "ScreenMate",
+  "version": "0.1.0",
+  "description": "웹페이지를 더 쉽게 이용하도록 돕는 화면 보조 프로그램",
+  "permissions": ["activeTab", "scripting", "storage", "tts", "offscreen"],
+  "host_permissions": ["http://127.0.0.1:8000/*"],
+  "background": { "service_worker": "background.js", "type": "module" },
+  "content_scripts": [{
+    "matches": ["http://*/*", "https://*/*"],
+    "js": ["content.js"]
+  }],
+  "commands": {
+    "toggle-overlay": {
+      "suggested_key": { "default": "Alt+S" },
+      "description": "쉬운 화면 열기 또는 닫기"
+    }
+  }
+}
