@@ -1,0 +1,15 @@
+{
+  "name": "screenmate-extension",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "npm run build && vite build --mode content --watch",
+    "build": "vite build && vite build --mode content"
+  },
+  "dependencies": { "vue": "^3.5.47" },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.1.1",
+    "vite": "^8.4.2"
+  }
+}

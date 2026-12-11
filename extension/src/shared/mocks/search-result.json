@@ -1,0 +1,17 @@
+{
+  "url": "https://search.example.org/?q=library",
+  "title": "도서관 검색 결과",
+  "content_hash": "search-example-001",
+  "captured_at": "2026-12-11T09:00:00+09:00",
+  "blocks": [
+    { "id": "b1", "type": "heading", "level": 1, "text": "도서관 검색 결과" },
+    { "id": "b2", "type": "paragraph", "text": "가까운 도서관을 확인하세요." },
+    { "id": "b3", "type": "list", "items": ["중앙도서관", "마을도서관"] }
+  ],
+  "actions": [
+    { "id": "a1", "no": 1, "kind": "link", "label": "중앙도서관 보기" },
+    { "id": "a2", "no": 2, "kind": "link", "label": "마을도서관 보기" }
+  ],
+  "inputs": [{ "id": "i1", "kind": "search", "label": "검색어", "submit_id": "a3" }],
+  "nav": [{ "id": "n1", "label": "검색" }]
+}
