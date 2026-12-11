@@ -44,8 +44,8 @@
 | 5 | **Git 활용** (NF1301) | 14장 규칙 + README에 브랜치 용도·GitLab 커밋 스크린샷 | ✅ |
 | 6 | **API Key 관리** (NF1302) | Django `python-dotenv`. Vite `.env`의 `VITE_` 변수는 **번들에 그대로 공개되므로** API 주소 같은 공개값만 둠 | ✅ |
 | 7 | **데이터 확보** (NF1303) | **쉬운 말 사전**: 국립국어원 「쉽고 바른 공공언어 쓰기 평가」 지적 대상 용어·대체어 목록 + '다듬은 말' 등 실제 데이터 500개 이상 → `lexicon/fixtures/easy_terms.json`. 웹 용어 보충·"어르신용 적합" 표시는 데이터 증강 — 2-3장 | ✅ 방향 확정 |
-| 8 | **페이지 다양성** (NF1304) | 웹 SPA 11개 페이지 — 8장 / 사전·커뮤니티 예시 데이터 fixture | ✅ |
-| - | 배포 (F1305, 선택) | 확장이 서버 주소를 써야 하므로 가능하면 배포 (시연 안정성) | 선택 |
+| 8 | **페이지 다양성** (NF1304) | 웹 SPA 12개 페이지 — 8장 / 사전·커뮤니티 예시 데이터 fixture | ✅ |
+| - | 배포 (F1305, 선택) | **폰 연결(QR) 기능은 HTTPS가 있어야 폰 마이크가 열리므로 사실상 필요** — 2-5장. 확장도 고정 서버 주소를 쓰므로 시연이 안정적 | 권장 |
 
 > 데이터 확보는 **"API를 쓴다"만으로는 충족되지 않습니다.** API·파일로 받은 데이터를 Django 모델에 저장하고 `dumpdata`로 만든 **fixture가 저장소에 포함**되어야 하며, 데이터별 이용 허락 조건(공공누리 유형)을 README에 적습니다.
 
@@ -83,6 +83,21 @@
 └──────────────────────────────────────────┘
 ```
 
+화면 오른쪽에는 접었다 펼 수 있는 **ScreenMate 메뉴(페이지 안 메뉴)** 가 항상 붙어 있습니다.
+
+```
+┌──────────────── 사용자 Chrome 탭 ────────────────┬──────────────┐
+│                                                 │ ScreenMate ▶ │  ← 누르면 접힘 (얇은 손잡이만 남음)
+│                                                 │ [ 🎤 말하기 ]  │
+│        원래 웹사이트 / 또는 쉬운 화면 오버레이        │ [ 요약 듣기 ]  │
+│                                                 │ [ 쉬운 화면 ]  │
+│                                                 │ [ 글자 크게 ]  │
+│                                                 │ ──────────── │
+│                                                 │ 폰으로 말하기  │
+│                                                 │   ▓▓ QR ▓▓   │  ← 마이크 없는 PC용
+└─────────────────────────────────────────────────┴──────────────┘
+```
+
 > "F12를 누른다"는 것은 사람이 하는 방식이고, 프로그램은 **content script가 `document`(DOM)를 직접 읽어서** 같은 정보를 얻습니다.
 > 개발자 도구 Elements 탭과 똑같은, JS 실행이 끝난 **현재 상태의 DOM**이라서 JS로 그리는 사이트도 그대로 읽을 수 있습니다.
 
@@ -98,7 +113,8 @@
 | R | 기능 추천 (F1301) | "이 페이지에서 많이 쓰는 기능은 이거예요" — 확대모드처럼 몇 개만 골라 크게 | 팀원 1 |
 | D | 쉬운 말 사전 (NF1303) | "로그인 → 들어가기"처럼 어려운 말을 쉬운 말로 — 재구성 화면·요약·음성에 공통 사용 | 팀원 2 |
 | C | 커뮤니티 (F1303) | CRUD 기반, 주제·범위 검토 중 | 미정 |
-| - | 웹 SPA | 홈, 쉬운 말 사전, 커뮤니티, 기록, 설정, 회원, 설치 안내 | 10장 참고 |
+| M | 페이지 안 메뉴 · 폰 연결 | 오른쪽 메뉴(말하기·요약 듣기 등), QR로 휴대폰을 마이크처럼 사용 | 팀원 2 |
+| - | 웹 SPA | 홈, 쉬운 말 사전, 커뮤니티, 기록, 설정(메뉴 구성 포함), 회원, 설치 안내, 폰 말하기 화면 | 10장 참고 |
 | - | 백엔드 | LLM 요약·의도 분석, 기능 추천, 쉬운 말 사전, 커뮤니티, 회원·설정, 기록 | 10장 참고 |
 
 ### 2-1. 오버레이 보기 모드 2가지
@@ -161,6 +177,61 @@ ScreenMate는 ①을 **추천**, ②를 **재구성(F3) + 쉬운 말 사전**으
 - 정할 것: 누가 누구와 소통하는지(어르신끼리 / 가족·봉사자와), 주제(사이트 이용 도움 요청, 쉬운 말 제안 등)
 - 커뮤니티 예시 데이터 일부는 fixture로 포함 (NF1304 조건)
 
+### 2-5. 페이지 안 메뉴 · 폰 연결 (QR)
+
+**페이지 안 메뉴 (드로어)** — Chrome 사이드 패널 대신 사용
+
+| | Chrome 사이드 패널 | **페이지 안 메뉴 (채택)** |
+|---|---|---|
+| 모양 | Chrome이 정한 틀 | 자유 디자인, 접으면 얇은 손잡이만 남음 |
+| 열기 | 처음엔 사용자가 직접 열어야 하고, 프로그램이 마음대로 열 수 없음 | 확장이 켜지면 항상 같은 자리에 보임 |
+| 어르신 입장 | 어디서 여는지 헷갈림 | 늘 오른쪽에 있음 |
+
+- 오버레이와 **같은 Shadow DOM** 안에 마운트 (사이트 CSS와 섞이지 않음)
+- 메뉴 버튼: 🎤 말하기 · 요약 듣기 · 쉬운 화면 켜기/끄기 · 글자 크게 · 폰으로 말하기(QR) · 연결 끊기
+- 펼칠 때 페이지에 오른쪽 여백을 줘서 내용을 가리지 않게 함. 레이아웃이 깨지는 사이트는 위에 겹쳐 표시
+- 음성 인식(STT)은 그대로 **offscreen 문서**에서 처리 → 마이크 권한은 사이트마다가 아니라 확장 기준 1회
+
+**웹 SPA 설정 → 메뉴에 반영**
+
+웹 `/settings`에서 정한 값을 확장이 로그인할 때 받아 적용합니다.
+메뉴 위치(왼쪽·오른쪽) · 처음에 펼쳐 둘지 · 보일 버튼과 순서 · 글자 크기 · 읽기 속도 · 폰 연결 사용 여부
+
+**폰으로 말하기 (QR) — PC에 마이크가 없을 때**
+
+```mermaid
+sequenceDiagram
+    actor U as 사용자
+    participant M as 페이지 안 메뉴 (PC)
+    participant BG as Background (PC)
+    participant D as Django
+    participant PH as 폰 브라우저<br/>웹 SPA /remote/:code
+
+    U->>M: "폰으로 말하기"
+    M->>BG: 연결 요청
+    BG->>D: POST /api/voice-sessions/
+    D-->>BG: 201 {id, code, expires_at(5분)}
+    BG-->>M: QR 표시 (https://우리주소/remote/{code})
+    U->>PH: 폰 카메라로 QR 찍기 → 페이지 열림 (앱 설치 없음)
+    PH->>D: PATCH /api/voice-sessions/{code}/ {status:"connected"}
+    M-->>U: "폰 연결됨"
+    U->>PH: 🎤 "2번 눌러 줘" (폰 음성 인식 또는 키보드 받아쓰기)
+    PH->>D: POST /api/voice-sessions/{id}/utterances/ {text}
+    loop 연결 중 1초 간격
+        BG->>D: GET /api/voice-sessions/{id}/utterances/?after={last_id}
+    end
+    D-->>BG: 새 말
+    BG->>BG: SPEECH_TEXT와 같은 흐름 (규칙 매칭 → 의도 분석 → Command)
+    BG-->>U: PC 스피커로 결과 읽어 주기
+```
+
+- 폰은 **입력 장치가 하나 늘어난 것**일 뿐이라, 이후 흐름(의도 분석 → Command → 실제 클릭)은 PC 마이크와 같음
+- 실시간 전달은 **1초 간격 조회(polling)** 로 시작. 즉시 전달(WebSocket)은 Django Channels·Redis가 필요해 복잡하고 규정 확인도 필요하므로 이후 검토
+- **HTTPS 필수**: 폰 브라우저는 HTTPS에서만 마이크를 열어 줌 → 배포 필요 (개발 중엔 ngrok 등 터널)
+- **아이폰 대비**: 브라우저 음성 인식이 불안정할 수 있어 `/remote` 화면에 **큰 입력창**도 둠 → 폰 키보드의 받아쓰기 버튼으로 어떤 폰에서든 입력 가능
+- **보안**: QR 코드는 5분·1회용, 로그인한 사용자에게 묶임 / 연결되면 PC 메뉴에 "폰 연결됨"과 끊기 버튼 / 30분 동안 말이 없으면 자동 종료 / 폰에서 온 명령도 결제·제출 버튼은 확인을 거침
+- QR 이미지: 확장에서 QR 생성 라이브러리로 만들거나, Django에서 Python `qrcode`로 생성
+
 ---
 
 ## 3. 전체 구성
@@ -174,17 +245,19 @@ flowchart TB
         subgraph EXT[ScreenMate 확장 프로그램 · Vue 3]
             CS[Content Script<br/>DOM 수집기 · 실행기 · 변경 감지]
             OV[오버레이 Vue 앱<br/>Shadow DOM 안에 마운트]
-            SP[사이드 패널 Vue 앱<br/>요약 카드 · 음성 바]
+            SP[페이지 안 메뉴 Vue<br/>말하기 · 요약 듣기 · QR]
             OFF[Offscreen 문서<br/>음성 인식 STT]
             BG[Background<br/>Service Worker<br/>API 통신 · TTS · 단축키]
         end
     end
 
     WEB[Vue 3 SPA 웹 · 본 서비스<br/>쉬운 말 사전 · 커뮤니티 · 기록 · 설정]
+    PHONE[폰 브라우저<br/>웹 SPA /remote 말하기 화면]
 
     subgraph BE[Django REST Framework]
         AS[assist 앱<br/>요약 · 의도 분석]
         AC[accounts 앱<br/>회원 · 설정]
+        RM[remote 앱<br/>폰 연결 세션 · 말 전달]
         RC[recommend 앱<br/>기능 추천 · 클릭 기록]
         LX[lexicon 앱<br/>쉬운 말 사전 500+]
         CM[community 앱<br/>검토 중]
@@ -203,10 +276,12 @@ flowchart TB
     CS <--> BG
     BG -- REST + 토큰 --> AS & AC & RC & LX
     WEB -- REST --> AC & LX & CM
+    PHONE -- QR 연결 · 말한 내용 --> RM
+    BG -- 폰 말 조회 polling --> RM
     AS --> LLM
     AS -- 어려운 말 조회 --> LX
     NIKL -. 수집 스크립트 .-> LX
-    AS & AC & RC & LX & CM --> DB
+    AS & AC & RC & LX & CM & RM --> DB
 ```
 
 ### 확장 프로그램 각 부분의 역할
@@ -215,9 +290,9 @@ flowchart TB
 |------|---------|-----------|
 | **Content Script** | ① 현재 DOM을 읽어 `PageModel` 생성 ② 실제 요소에 `data-sm-id` 표시 ③ 오버레이 마운트 ④ Command를 받아 실제 요소 클릭·입력·스크롤 ⑤ `MutationObserver`로 페이지 변화 감지 → 다시 읽기 | 페이지의 DOM에 직접 접근할 수 있는 유일한 곳 |
 | **오버레이 (Vue)** | `PageModel`을 큰 글씨·번호 버튼 화면으로 렌더 | **Shadow DOM** 안에 마운트해서 원래 사이트 CSS와 우리 CSS가 서로 섞이지 않게 함 |
-| **사이드 패널 (Vue)** | 요약 카드, 음성 바, 켜기/끄기, 모드 전환 | 오버레이를 가리지 않고 항상 옆에 떠 있음 (`chrome.sidePanel`) |
+| **페이지 안 메뉴 (Vue)** | 말하기, 요약 듣기·요약 카드, 쉬운 화면 켜기/끄기, 글자 크게, 폰 연결 QR | 오버레이와 같은 Shadow DOM 안, 화면 오른쪽에 접었다 펴는 메뉴 (2-5장) |
 | **Offscreen 문서** | 음성 인식(Web Speech API) | 마이크 권한을 **확장 프로그램 기준으로 한 번만** 받음 (사이트마다 다시 묻지 않게) |
-| **Background** | Django API 호출, 로그인 토큰 보관, 읽어 주기(`chrome.tts`), 단축키(`Alt+S` 켜기/끄기), 메시지 중계 | 사이트의 CORS 제약 없이 우리 서버와 통신, 탭 간 상태 유지 |
+| **Background** | Django API 호출, 로그인 토큰 보관, 읽어 주기(`chrome.tts`), 단축키(`Alt+S` 켜기/끄기), 메시지 중계, 폰 연결 중 말 조회(polling) | 사이트의 CORS 제약 없이 우리 서버와 통신, 탭 간 상태 유지 |
 
 ---
 
@@ -287,12 +362,13 @@ flowchart TB
 
 | 메시지 | 보내는 쪽 → 받는 쪽 | 내용 |
 |--------|---------------------|------|
-| `PAGE_PARSED` | content → background → side panel | PageModel |
-| `RUN_COMMAND` | side panel / overlay → content | Command |
-| `COMMAND_RESULT` | content → side panel | 성공·실패, 안내 문구 |
-| `SPEECH_TEXT` | offscreen → background → side panel | 인식된 말 |
+| `PAGE_PARSED` | content → background → menu | PageModel |
+| `RUN_COMMAND` | menu / overlay → content | Command |
+| `COMMAND_RESULT` | content → menu | 성공·실패, 안내 문구 |
+| `SPEECH_TEXT` | offscreen 또는 폰(polling) → background → menu | 인식된 말 (`source`: pc / phone) |
 | `SPEAK` | 어디서든 → background | 읽어 줄 문장 (`chrome.tts`) |
-| `OVERLAY_TOGGLE` / `SET_MODE` | side panel·단축키 → content | on/off, easy/badge |
+| `OVERLAY_TOGGLE` / `SET_MODE` | menu·단축키 → content | on/off, easy/badge |
+| `PHONE_PAIR` / `PHONE_STATUS` | menu ↔ background | QR 생성 요청, 연결됨·끊김 상태 |
 
 ---
 
@@ -307,7 +383,7 @@ sequenceDiagram
     participant CS as Content Script
     participant OV as 오버레이 (Vue)
     participant BG as Background
-    participant SP as 사이드 패널
+    participant SP as 페이지 안 메뉴
     participant D as Django assist
     participant L as LLM
 
@@ -343,8 +419,9 @@ sequenceDiagram
     participant CS as Content Script
     participant P as 실제 페이지
 
-    U->>OFF: 🎤 "기초연금 검색해 줘"
+    U->>OFF: 🎤 "기초연금 검색해 줘" (메뉴의 말하기 버튼)
     OFF->>BG: SPEECH_TEXT
+    Note over BG: 폰(QR)으로 말한 경우도 여기서 합류 — 2-5장
     BG->>BG: 1차 규칙 매칭 ("N번", "뒤로", "아래로")
     BG->>D: 규칙으로 안 되면 POST /api/voice-commands/ {text, actions, inputs}
     D-->>BG: Command {SEARCH, input:"i1", query:"기초연금"}
@@ -415,7 +492,18 @@ stateDiagram-v2
 | 메서드 | 경로 | 설명 | 응답 |
 |-------|------|------|------|
 | POST | `/api/auth/registration/` · `/api/auth/login/` · `/api/auth/logout/` | dj-rest-auth 기반 회원 (확장·웹 공용 토큰) | 201 / 200 |
-| GET / PUT | `/api/users/me/settings/` | 글자 배율, 고대비, 읽기 속도, 자동 읽기, 기본 모드 | 200 |
+| GET / PUT | `/api/users/me/settings/` | 글자 배율, 고대비, 읽기 속도, 자동 읽기, 기본 모드, 메뉴 위치·펼침·버튼 구성, 폰 연결 사용 | 200 |
+
+**폰 연결 (팀원 2)**
+
+| 메서드 | 경로 | 설명 | 응답 |
+|-------|------|------|------|
+| POST | `/api/voice-sessions/` | 연결 세션 생성 (5분 1회용 코드) | 201 |
+| GET | `/api/voice-sessions/{code}/` | 폰이 코드 확인 | 200 / 404 · 410(만료) |
+| PATCH | `/api/voice-sessions/{code}/` | 연결됨 / 끊기 (`status`) | 200 |
+| POST | `/api/voice-sessions/{id}/utterances/` | 폰에서 말한 내용 전송 | 201 / 410(만료) |
+| GET | `/api/voice-sessions/{id}/utterances/?after=` | PC가 새 말 조회 (polling) | 200 |
+| DELETE | `/api/voice-sessions/{id}/` | 연결 종료 | 204 |
 
 **커뮤니티 (검토 중 — CRUD 기준 예시)**
 
@@ -437,13 +525,17 @@ erDiagram
     USER ||--|| USER_SETTING : has
     USER ||--o{ ACTION_LOG : clicks
     USER ||--o{ VOICE_COMMAND : speaks
+    USER ||--o{ VOICE_SESSION : pairs
+    VOICE_SESSION ||--o{ UTTERANCE : receives
     USER ||--o{ POST : writes
     USER ||--o{ COMMENT : writes
     POST ||--o{ COMMENT : has
     POST }o--o{ USER : liked_by
 
     USER { int id string username string nickname }
-    USER_SETTING { int user_id float font_scale bool high_contrast float tts_rate bool auto_read string default_mode }
+    USER_SETTING { int user_id float font_scale bool high_contrast float tts_rate bool auto_read string default_mode string menu_side bool menu_open json menu_buttons bool phone_enabled }
+    VOICE_SESSION { int id int user_id string code string status datetime expires_at datetime last_active_at }
+    UTTERANCE { int id int session_id text text datetime created_at }
     EASY_TERM { int id string term string easy_word text meaning string source string category bool senior_ok }
     ACTION_LOG { int id int user_id string domain string url_pattern string action_label string function_type bool was_recommended datetime clicked_at }
     SUMMARY { int id string url string content_hash text content datetime created_at }
@@ -454,6 +546,7 @@ erDiagram
 
 - `EASY_TERM.source`: 공공언어 평가 목록 / 다듬은 말 / 팀 보충(증강) 구분 → README의 데이터 출처·이용 조건과 연결
 - `ACTION_LOG.was_recommended`: 추천한 기능을 실제로 눌렀는지 → 추천 품질 평가 근거 (발표용)
+- `VOICE_SESSION.code`: 5분·1회용, `status`: waiting / connected / closed
 - 커뮤니티 모델은 범위 확정 후 수정
 
 ---
@@ -465,6 +558,7 @@ screenmate/
 ├─ backend/                    # Django REST Framework
 │  ├─ config/
 │  ├─ accounts/                # 회원, UserSetting                               (팀원 1)
+│  ├─ remote/                  # VoiceSession, Utterance (폰 연결)                 (팀원 2)
 │  ├─ recommend/               # ActionLog, 기능 추천 점수 계산                     (팀원 1)
 │  ├─ lexicon/                 # EasyTerm                                        (팀원 2)
 │  │  ├─ management/commands/collect_easy_terms.py   # 국립국어원 데이터 수집·정규화
@@ -485,15 +579,15 @@ screenmate/
 │     │  └─ overlay/           # 오버레이 Vue 앱
 │     │     ├─ OverlayApp.vue  EasyView.vue  BadgeLayer.vue
 │     │     └─ blocks/ (Heading, Paragraph, List, Table, Image, ActionButton)
-│     ├─ sidepanel/            # ── 팀원 2 (F1·F2)
-│     │  ├─ SidePanelApp.vue  SummaryCard.vue  VoiceBar.vue  ConfirmDialog.vue
+│     ├─ menu/                 # ── 팀원 2 (F1·F2) 페이지 안 메뉴 (overlay와 같은 Shadow DOM에 마운트)
+│     │  ├─ MenuDrawer.vue  TalkButton.vue  SummaryCard.vue  PhonePairQR.vue  ConfirmDialog.vue
 │     ├─ offscreen/            # ── 팀원 2: STT
 │     └─ background/           # ── 팀원 2: API 클라이언트, TTS, 메시지 중계, 단축키
 │
 └─ web/                        # Vue 3 SPA — 본 서비스 (Vue 3 + vue-router + Pinia + Axios + Bootstrap 5.3)
 ```
 
-### 웹 SPA 페이지 (NF1304: 5개 이상 → 11개)
+### 웹 SPA 페이지 (NF1304: 5개 이상 → 12개)
 
 | URL | 페이지 | 담당 |
 |-----|--------|------|
@@ -504,11 +598,12 @@ screenmate/
 | `/community/new` | 글쓰기 (음성 입력) | 미정 |
 | `/community/:id` | 글 상세 · 댓글 · 좋아요 | 미정 |
 | `/me/history` | 내 이용 기록 (자주 쓴 기능, 음성 명령) | 팀원 1 |
-| `/settings` | 글자 크기 · 고대비 · 읽기 속도 · 기본 모드 | 팀원 2 |
+| `/settings` | 글자 크기 · 고대비 · 읽기 속도 · 기본 모드 · 메뉴 위치·버튼 구성 · 폰 연결 | 팀원 2 |
 | `/login`, `/signup` | 회원 | 팀원 1 |
 | `/install` | 확장 프로그램 설치·사용 안내 | 팀원 2 |
+| `/remote/:code` | 폰 말하기 화면 (QR로 열림, 큰 말하기 버튼 + 큰 입력창) | 팀원 2 |
 
-### 접근성 디자인 기준 (오버레이·사이드 패널·웹 공통)
+### 접근성 디자인 기준 (오버레이·페이지 안 메뉴·웹 공통)
 - 기본 글자 20px 이상, 1.0 ~ 2.0배 조절 / 버튼 최소 48×48px
 - 버튼마다 **큰 번호 + 글자 + 아이콘**, 명도 대비 4.5:1 이상, 고대비 모드
 - 한 화면 주요 버튼 5개 이하, 나머지는 "더 보기"
@@ -522,7 +617,7 @@ screenmate/
 - `type=password`, 카드번호·주민번호 입력란은 **값을 읽지도, 서버로 보내지도 않음.** 오버레이에서도 대신 입력하지 않고 "원본 보기"로 전환
 - LLM에는 **화면에 보이는 텍스트만**, 전화번호·주민번호·계좌번호 패턴은 `masking.py`에서 가린 뒤 전송
 - 결제·제출·삭제·송금으로 보이는 버튼은 **실행 전 반드시 음성/화면으로 확인**
-- 권한은 최소로: `activeTab`, `scripting`, `storage`, `sidePanel`, `tts`, `offscreen` + 우리 API 도메인 (전체 사이트 자동 주입이 꼭 필요할 때만 `<all_urls>`)
+- 권한은 최소로: `activeTab`, `scripting`, `storage`, `tts`, `offscreen` + 우리 API 도메인 (전체 사이트 자동 주입이 꼭 필요할 때만 `<all_urls>`)
 - LLM API 키는 Django에만 (`.env`), 확장 프로그램에 넣지 않음
 
 ### 동작하지 않는 곳 (발표 때 한계로 명시)
@@ -548,9 +643,10 @@ screenmate/
 |------|-----------------------------------------------|-----------------------------------------|
 | 보조 기능 | **F3** 화면 재구성 (쉬운 화면 · 번호 표시) | **F1** 쉬운 요약 · **F2** 음성 조작 · TTS |
 | 필수 요구사항 | **기능 추천** (F1301): 점수 계산, ActionLog, 오버레이 "많이 쓰는 기능" | **쉬운 말 사전** (NF1303): 데이터 수집·정제·fixture, 요약·TTS 연동 |
-| 확장 | `content/` 전부: collector · executor · observer · mount · overlay | `sidepanel/` · `offscreen/` · `background/` |
+| 확장 | `content/` 전부: collector · executor · observer · mount(오버레이·메뉴를 붙일 Shadow DOM) · overlay | `menu/`(페이지 안 메뉴) · `offscreen/` · `background/` |
 | Django | 프로젝트 세팅, `accounts`, `recommend` | `assist`(LLM·프롬프트·의도·마스킹), `lexicon` |
-| 웹 SPA | 로그인·회원가입, 이용 기록 | SPA 뼈대(라우터·Pinia·Axios·공통 접근성 CSS), 홈, 쉬운 말 사전, 설정, 설치 안내 |
+| 폰 연결 | – | `remote` 앱(VoiceSession·Utterance), QR 메뉴, `/remote/:code` 폰 화면, polling |
+| 웹 SPA | 로그인·회원가입, 이용 기록 | SPA 뼈대(라우터·Pinia·Axios·공통 접근성 CSS), 홈, 쉬운 말 사전, 설정(메뉴 구성 포함), 설치 안내, 폰 말하기 화면 |
 | 커뮤니티 | 범위 확정 후 배정 (권장: 백엔드 CRUD와 화면을 한 사람이 끝까지) | ← 같음 |
 | 문서 | ERD, API 명세(accounts·recommend), **추천 알고리즘 기술 설명**, Git 원칙 정리 | 요구사항 정의서, API 명세(assist·lexicon), **데이터 출처·이용 조건**, 프롬프트 설계서, 생성형 AI 활용 정리 |
 | 테스트 | 대상 사이트 5곳 재구성·추천·실행기 점검 | 음성 명령 30문장 테스트, 요약 쉬움 점검, 시연 시나리오 |
@@ -561,7 +657,7 @@ screenmate/
 > 밀릴 때 넘기기 쉬운 조각: `BadgeLayer.vue`(번호 표시 모드), 이용 기록 페이지, 오버레이의 표·이미지 블록 컴포넌트.
 
 ### 10-3. 서로 기다리지 않는 법
-- **1일차**: 확장 뼈대(manifest + 빈 content/sidepanel/background + Vite 빌드)를 함께 만들고, `shared/schema.js`와 **가짜 PageModel JSON 3개**(뉴스 기사, 공공서비스 안내, 검색 결과)를 커밋
+- **1일차**: 확장 뼈대(manifest + 빈 content/menu/background + Vite 빌드)를 함께 만들고, `shared/schema.js`와 **가짜 PageModel JSON 3개**(뉴스 기사, 공공서비스 안내, 검색 결과)를 커밋
 - 팀원 2는 가짜 PageModel로 요약·음성 → Command까지 먼저 개발, 팀원 1은 실제 DOM에서 같은 JSON이 나오도록 collector 개발
 - 실행기가 나오기 전엔 `RUN_COMMAND`를 받으면 콘솔에만 찍는 **가짜 executor**로 연결 테스트
 - 스키마를 바꿀 땐 PR에 변경 전/후 JSON을 붙이고 상대 리뷰 필수
@@ -577,7 +673,8 @@ screenmate/
 - [ ] 커뮤니티 주제·범위 확정 (CRUD 최소 범위 + 추가 소통 방식)
 - [ ] 대상 사이트 5곳 선정 후 **실제로 DOM 수집이 잘 되는지 먼저 시험** (뉴스 기사, 공공서비스 안내, 포털 검색, 병원·은행 공지 등)
 - [ ] 사용자 시나리오 3개 (예: "손주가 보낸 뉴스 링크 읽기", "복지 혜택 검색", "병원 진료 시간 확인")
-- [ ] 와이어프레임: 오버레이 쉬운 화면(★ 많이 쓰는 기능) / 번호 표시 / 사이드 패널 / 웹 SPA 11페이지
+- [ ] 와이어프레임: 오버레이 쉬운 화면(★ 많이 쓰는 기능) / 번호 표시 / 페이지 안 메뉴(펼침·접힘) / 폰 말하기 화면 / 웹 SPA 12페이지
+- [ ] 배포 방식 정하기 (폰 연결은 HTTPS 필수) · 개발 중 테스트용 터널(ngrok 등)
 - [ ] `PageModel`·`Command`·메시지 프로토콜 확정
 - [ ] ERD, API 명세서, manifest 권한 목록
 - [ ] 요약 프롬프트 초안 (쉬운 말, 3문장, 할 일 목록, 어려운 용어 풀이, 페이지에 없는 내용 금지)
@@ -606,14 +703,15 @@ gantt
     recommend 앱 · 많이 쓰는 기능 표시          :b4, 5, 7
     section 팀원 2
     SPA 뼈대 · 쉬운 말 데이터 수집 · fixture    :c1, 2, 4
-    assist 요약(사전 연동) · 사이드 패널 · TTS   :c2, 3, 5
+    assist 요약(사전 연동) · 페이지 안 메뉴 · TTS :c2, 3, 5
     STT(offscreen) · intent API · Command 연결 :c3, 4, 6
-    사전·설정·설치 안내 페이지                  :c4, 5, 7
+    사전·설정·설치 안내 · 폰 연결(QR)           :c4, 5, 7
 ```
 
 **MVP 완료 기준**
 1. 대상 사이트 3곳에서 "사이트 접속 → Alt+S로 오버레이 켜기 → 쉬운 화면 + 요약 읽어 주기 → '○○ 검색해 줘' → 실제 검색 → 결과 페이지 자동 재구성 → '2번 눌러 줘' → '뒤로 가'"가 끊김 없이 동작
-2. 필수 요구사항: `loaddata`로 쉬운 말 500개 이상 로드 · 어떤 사이트에서든 "많이 쓰는 기능" 추천 표시와 이유 · 요약·재구성 화면에 쉬운 말 적용 · 커뮤니티 CRUD · 웹 SPA 11페이지 이동
+2. 필수 요구사항: `loaddata`로 쉬운 말 500개 이상 로드 · 어떤 사이트에서든 "많이 쓰는 기능" 추천 표시와 이유 · 요약·재구성 화면에 쉬운 말 적용 · 커뮤니티 CRUD · 웹 SPA 12페이지 이동
+3. 메뉴의 말하기 버튼과 폰(QR)으로 말한 명령이 같은 결과를 냄
 
 ---
 
@@ -630,6 +728,9 @@ gantt
 | 페이지가 계속 바뀌어 재수집이 과도함 | MutationObserver 디바운스, 오버레이 자신의 변경은 무시 |
 | LLM 지연·비용·환각 | `content_hash` 캐시, 본문 길이 제한, 규칙 매칭 우선, "페이지에 있는 내용만" 제약 |
 | 마이크 권한·브라우저 차이 | offscreen 문서에서 권한 1회, Chrome 기준 개발, 실패 시 텍스트 입력 |
+| PC에 마이크가 없음 | QR로 폰 연결, 폰에서도 음성 인식이 안 되면 키보드 받아쓰기 입력창 |
+| 폰 연결이 HTTPS 없이 안 됨 | 배포(HTTPS) 일정에 포함, 개발 중엔 터널 사용 |
+| 페이지 안 메뉴가 사이트 내용을 가림 | 펼칠 때 페이지 여백 확보, 깨지는 사이트는 겹쳐 표시 + 접기 손잡이 |
 
 ---
 
