@@ -1,10 +1,9 @@
 import { mountOverlay } from './mount.js'
+import { MESSAGE_TYPES, receiveMessage } from '../shared/messages.js'
 
 let unmountOverlay = null
 
-chrome.runtime.onMessage.addListener((message) => {
-  if (message?.type !== 'OVERLAY_TOGGLE') return
-
+receiveMessage(() => {
   if (unmountOverlay) {
     unmountOverlay()
     unmountOverlay = null
@@ -14,4 +13,4 @@ chrome.runtime.onMessage.addListener((message) => {
       unmountOverlay = null
     })
   }
-})
+}, [MESSAGE_TYPES.OVERLAY_TOGGLE])

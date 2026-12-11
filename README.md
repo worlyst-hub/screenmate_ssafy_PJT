@@ -39,8 +39,8 @@ SSAFY_1학기_최종_관통프로젝트 "AI기반 보조 디지털 이용 서비
 | T-01 | 저장소 뼈대 (폴더, 버전 고정, `.env.example`) | ✅ (팀원 2 확인 대기) |
 | T-02 | Django 프로젝트 + 커스텀 User + 토큰 로그인 | ✅ |
 | T-03 | 확장 프로그램 뼈대 (MV3, Vite 빌드) | ✅ |
-| T-04 | Shadow DOM 오버레이 + `Alt+S` 켜고 끄기 | ✅ (Chrome 확인 대기) |
-| T-05 | 공동 스키마 `shared/` | ⬜ |
+| T-04 | Shadow DOM 오버레이 + `Alt+S` 켜고 끄기 | ✅ |
+| T-05 | 공동 스키마 `shared/` (PageModel · Command · 메시지) + 가짜 PageModel 3개 | ✅ (팀원 2 리뷰 대기) |
 
 ## 기술 스택
 
@@ -84,6 +84,7 @@ npm run build   # dist/ 생성 (content는 IIFE 단일 파일로 따로 빌드)
 
 - `chrome://extensions` → 개발자 모드 → "압축해제된 확장 프로그램 로드" → `extension/dist/` 선택
 - 확장 ID 고정 절차는 [extension/README.md](./extension/README.md) 참고
+- 공동 스키마 테스트: 저장소 루트에서 `node --test extension/src/shared/`
 
 ---
 
@@ -124,6 +125,7 @@ npm run build   # dist/ 생성 (content는 IIFE 단일 파일로 따로 빌드)
 
 (구현 세부가 SKETCH와 다르게 된 부분을 기록)
 
+- 확장 내부 메시지는 `{ type, payload }` 형식으로 통일 (SKETCH 4-4는 종류만 정의). `shared/messages.js`의 `createMessage`·`sendMessage`·`sendToTab`·`receiveMessage` 사용 (T-05)
 - `requirements.txt`에 `requests` 추가: `dj-rest-auth` 회원가입이 쓰는 `allauth.socialaccount`가 필요로 함 (T-02)
 
 ## Git 활용 원칙과 점검

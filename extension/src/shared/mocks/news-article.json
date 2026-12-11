@@ -1,0 +1,17 @@
+{
+  "url": "https://news.example.org/digital-guide",
+  "title": "동네 디지털 안내소 소식",
+  "content_hash": "news-example-001",
+  "captured_at": "2026-12-11T09:00:00+09:00",
+  "blocks": [
+    { "id": "b1", "type": "heading", "level": 1, "text": "동네 디지털 안내소 운영" },
+    { "id": "b2", "type": "paragraph", "text": "주민센터에서 스마트폰 사용법을 안내합니다." },
+    { "id": "b3", "type": "image", "alt": "안내소 입구 사진" }
+  ],
+  "actions": [
+    { "id": "a1", "no": 1, "kind": "link", "label": "운영 시간 보기" },
+    { "id": "a2", "no": 2, "kind": "button", "label": "기사 공유하기" }
+  ],
+  "inputs": [],
+  "nav": [{ "id": "n1", "label": "생활 소식" }]
+}

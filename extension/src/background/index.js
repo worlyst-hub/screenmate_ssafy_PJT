@@ -1,3 +1,5 @@
+import { MESSAGE_TYPES, sendToTab } from '../shared/messages.js'
+
 chrome.commands.onCommand.addListener(async (command) => {
   if (command !== 'toggle-overlay') return
 
@@ -5,7 +7,7 @@ chrome.commands.onCommand.addListener(async (command) => {
   if (!tab?.id) return
 
   try {
-    await chrome.tabs.sendMessage(tab.id, { type: 'OVERLAY_TOGGLE' })
+    await sendToTab(tab.id, MESSAGE_TYPES.OVERLAY_TOGGLE)
   } catch {
     // 확장 프로그램이 접근할 수 없는 탭에는 content script가 없다.
   }
