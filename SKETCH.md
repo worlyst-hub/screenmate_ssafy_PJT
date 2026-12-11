@@ -30,7 +30,7 @@
 
 **판정:** 명세는 Chrome 확장을 금지하지 않고, 확장도 허용된 Vue 3 + JS로 만들기 때문에 **형식에 맞습니다.**
 단, 아래 두 가지는 지킵니다.
-1. **웹 SPA를 본 서비스로 둡니다.** 회원·설정·쉬운 말 사전·커뮤니티·기록은 웹 SPA(+Django)에서 완성되고, 확장은 그 서비스를 실제 웹사이트 위에서 쓰게 해 주는 "보조 화면 클라이언트"로 설명합니다.
+1. **웹 SPA를 본 서비스로 둡니다.** 서비스 소개·설치 안내·회원·설정(이용 기록 포함)·커뮤니티는 웹 SPA(+Django)에서 완성되고, 확장은 그 서비스를 실제 웹사이트 위에서 쓰게 해 주는 "보조 화면 클라이언트"로 설명합니다.
 2. 명세가 확장 프로그램을 따로 언급하지 않으므로, 설계 발표 전에 담당 강사님께 **"Vue로 만든 확장 클라이언트 포함" 한 줄 확인**을 받아 둡니다.
 
 ### 0-2. 필수 요구사항 대응표
@@ -39,12 +39,12 @@
 |---|---------|-----------------|------|
 | 1 | **추천** (F1301) | **기능 추천 — "확대모드"**: 어떤 웹사이트든 현재 페이지의 수많은 링크·버튼 중 사용자가 다음에 쓸 기능 몇 개를 골라 큰 버튼으로 보여 줌. 선택 기준은 데이터 기반·설명 가능 (세부 공식은 개발하며 확정) — 2-2장 | ✅ 방향 확정 |
 | 2 | **API 활용** (F1302) | GMS(LLM) 요약·의도 분석, Web Speech API(음성 인식), `chrome.tts`(읽어 주기), 국립국어원·공공데이터포털 데이터 | ✅ |
-| 3 | **커뮤니티** (F1303) | CRUD 기반 (게시글·댓글·좋아요 이상) — 주제·범위 검토 중 — 2-4장 | 🔄 검토 중 |
+| 3 | **커뮤니티** (F1303) | **설정 나눔**: 내 설정을 첨부한 글·댓글·좋아요 CRUD + [내 설정에 적용] — 2-4장 | ✅ 방향 확정 |
 | 4 | **RESTful** (F1304) | 6장 API를 리소스 중심으로 설계, 상태 코드 명시 | ✅ |
 | 5 | **Git 활용** (NF1301) | 14장 규칙 + README에 브랜치 용도·GitLab 커밋 스크린샷 | ✅ |
 | 6 | **API Key 관리** (NF1302) | Django `python-dotenv`. Vite `.env`의 `VITE_` 변수는 **번들에 그대로 공개되므로** API 주소 같은 공개값만 둠 | ✅ |
 | 7 | **데이터 확보** (NF1303) | **쉬운 말 사전**: 국립국어원 「쉽고 바른 공공언어 쓰기 평가」 지적 대상 용어·대체어 목록 + '다듬은 말' 등 실제 데이터 500개 이상 → `lexicon/fixtures/easy_terms.json`. 웹 용어 보충·"어르신용 적합" 표시는 데이터 증강 — 2-3장 | ✅ 방향 확정 |
-| 8 | **페이지 다양성** (NF1304) | 웹 SPA 12개 페이지 — 8장 / 사전·커뮤니티 예시 데이터 fixture | ✅ |
+| 8 | **페이지 다양성** (NF1304) | 웹 SPA 10개 페이지 — 8장 / 사전·커뮤니티 예시 데이터 fixture | ✅ |
 | - | 배포 (F1305, 선택) | **폰 연결(QR) 기능은 HTTPS가 있어야 폰 마이크가 열리므로 사실상 필요** — 2-5장. 확장도 고정 서버 주소를 쓰므로 시연이 안정적 | 권장 |
 
 > 데이터 확보는 **"API를 쓴다"만으로는 충족되지 않습니다.** API·파일로 받은 데이터를 Django 모델에 저장하고 `dumpdata`로 만든 **fixture가 저장소에 포함**되어야 하며, 데이터별 이용 허락 조건(공공누리 유형)을 README에 적습니다.
@@ -112,9 +112,9 @@
 | F2 | 음성 조작 | "기초연금 검색해 줘", "2번 눌러 줘", "아래로", "뒤로 가" | 팀원 2 |
 | R | 기능 추천 (F1301) | "이 페이지에서 많이 쓰는 기능은 이거예요" — 확대모드처럼 몇 개만 골라 크게 | 팀원 1 |
 | D | 쉬운 말 사전 (NF1303) | "로그인 → 들어가기"처럼 어려운 말을 쉬운 말로 — 재구성 화면·요약·음성에 공통 사용 | 팀원 2 |
-| C | 커뮤니티 (F1303) | CRUD 기반, 주제·범위 검토 중 | 미정 |
+| C | 커뮤니티 (F1303) | "설정 나눔" — 나에게 맞는 설정을 글로 나누고, 버튼 하나로 내 설정에 적용 | 팀원 1 |
 | M | 페이지 안 메뉴 · 폰 연결 | 오른쪽 메뉴(말하기·요약 듣기 등), QR로 휴대폰을 마이크처럼 사용 | 팀원 2 |
-| - | 웹 SPA | 홈, 쉬운 말 사전, 커뮤니티, 기록, 설정(메뉴 구성 포함), 회원, 설치 안내, 폰 말하기 화면 | 10장 참고 |
+| - | 웹 SPA | 홈(서비스 소개), 설치 안내, 회원, 설정(메뉴 구성·이용 기록 포함), 커뮤니티, 폰 말하기 화면(QR로만 열림) | 10장 참고 |
 | - | 백엔드 | LLM 요약·의도 분석, 기능 추천, 쉬운 말 사전, 커뮤니티, 회원·설정, 기록 | 10장 참고 |
 
 ### 2-1. 오버레이 보기 모드 2가지
@@ -171,10 +171,16 @@ ScreenMate는 ①을 **추천**, ②를 **재구성(F3) + 쉬운 말 사전**으
 - 무조건 치환하면 문맥이 깨질 수 있어 **②는 참고, ③은 검사** 용도로 사용
 - 단어는 사전이, 문장 구조(짧게·순서대로)는 LLM이 담당
 
-### 2-4. 커뮤니티 (F1303) — 검토 중
+### 2-4. 커뮤니티 (F1303) — "설정 나눔"
 
-- 방식: **CRUD** (최소 게시글 + 댓글 + 좋아요, "다양한 방식의 소통"을 위해 1~2가지 추가 권장)
-- 정할 것: 누가 누구와 소통하는지(어르신끼리 / 가족·봉사자와), 주제(사이트 이용 도움 요청, 쉬운 말 제안 등)
+- **주제**: 나에게 맞는 설정(글자 크기·고대비·읽기 속도·기본 모드·메뉴 구성)을 글로 나눈다
+- **누가**: 실제로 설정을 도와주는 **가족·봉사자·복지관 선생님**이 주로 쓰고, 어르신은 "나와 비슷한 사람의 설정"을 골라 적용한다
+- **방식**: CRUD — 글(작성 시 내 설정값이 함께 첨부됨) · 수정 · 삭제(작성자만) · 댓글 · 좋아요
+- **[내 설정에 적용]**: 글에 첨부된 설정값을 `PUT /api/users/me/settings/`로 내 설정에 덮어쓰고, `SETTINGS_UPDATED`로 확장에도 바로 반영 → 커뮤니티가 본 서비스와 이어짐
+  - 적용 전에 바뀌는 항목을 보여 주고 확인을 받는다. 새 API 없이 기존 설정 API를 다시 쓴다
+- **분류**: 설정 나눔(기본) / 사이트 이용 도움(팁·질문)
+- **대상 표시**: 글마다 "누구에게 맞는지"(저시력, 손 떨림, 처음 쓰는 분 등)를 크게 표시
+- 어르신 배려: 글 읽어 주기, 음성으로 글쓰기
 - 커뮤니티 예시 데이터 일부는 fixture로 포함 (NF1304 조건)
 
 ### 2-5. 페이지 안 메뉴 · 폰 연결 (QR)
@@ -251,7 +257,7 @@ flowchart TB
         end
     end
 
-    WEB[Vue 3 SPA 웹 · 본 서비스<br/>쉬운 말 사전 · 커뮤니티 · 기록 · 설정]
+    WEB[Vue 3 SPA 웹 · 본 서비스<br/>소개 · 설치 안내 · 회원 · 설정·기록 · 설정 나눔 커뮤니티]
     PHONE[폰 브라우저<br/>웹 SPA /remote 말하기 화면]
 
     subgraph BE[Django REST Framework]
@@ -260,7 +266,7 @@ flowchart TB
         RM[remote 앱<br/>폰 연결 세션 · 말 전달]
         RC[recommend 앱<br/>기능 추천 · 클릭 기록]
         LX[lexicon 앱<br/>쉬운 말 사전 500+]
-        CM[community 앱<br/>검토 중]
+        CM[community 앱<br/>설정 나눔]
         DB[(DB + fixtures)]
     end
     LLM[[GMS · LLM API]]
@@ -475,7 +481,7 @@ stateDiagram-v2
 
 | 메서드 | 경로 | 설명 | 응답 |
 |-------|------|------|------|
-| GET | `/api/easy-terms/?q=&category=&page=` | 사전 목록·검색 (웹 SPA) | 200 |
+| GET | `/api/easy-terms/?q=&category=&page=` | 사전 목록·검색 (확인·관리용, 웹 페이지 없음) | 200 |
 | GET | `/api/easy-terms/{id}/` | 항목 상세 | 200 / 404 |
 | GET | `/api/easy-terms/?words=로그인,장바구니` | 여러 낱말 한 번에 조회 (확장 재구성 화면용) | 200 |
 
@@ -505,11 +511,11 @@ stateDiagram-v2
 | GET | `/api/voice-sessions/{id}/utterances/?after=` | PC가 새 말 조회 (polling) | 200 |
 | DELETE | `/api/voice-sessions/{id}/` | 연결 종료 | 204 |
 
-**커뮤니티 (검토 중 — CRUD 기준 예시)**
+**커뮤니티 — 설정 나눔 (팀원 1)**
 
 | 메서드 | 경로 | 설명 | 응답 |
 |-------|------|------|------|
-| GET / POST | `/api/posts/` | 목록 / 작성 | 200 / 201 |
+| GET / POST | `/api/posts/?category=&target=&page=` | 목록 / 작성 (작성 시 `setting_snapshot` 첨부) | 200 / 201 |
 | GET / PATCH / DELETE | `/api/posts/{id}/` | 상세 / 수정 / 삭제 (작성자만) | 200 / 200 / 204 · 403 |
 | GET / POST | `/api/posts/{id}/comments/` | 댓글 목록 / 작성 | 200 / 201 |
 | POST / DELETE | `/api/posts/{id}/likes/` | 좋아요 / 취소 | 201 / 204 |
@@ -540,14 +546,17 @@ erDiagram
     ACTION_LOG { int id int user_id string domain string url_pattern string action_label string function_type bool was_recommended datetime clicked_at }
     SUMMARY { int id string url string content_hash text content datetime created_at }
     VOICE_COMMAND { int id int user_id string page_url string transcript json command bool success datetime created_at }
-    POST { int id int user_id string title text content datetime created_at }
+    POST { int id int user_id string category string target string title text content json setting_snapshot datetime created_at datetime updated_at }
     COMMENT { int id int post_id int user_id text content datetime created_at }
+    POST_LIKE { int id int post_id int user_id datetime created_at }
 ```
 
 - `EASY_TERM.source`: 공공언어 평가 목록 / 다듬은 말 / 팀 보충(증강) 구분 → README의 데이터 출처·이용 조건과 연결
 - `ACTION_LOG.was_recommended`: 추천한 기능을 실제로 눌렀는지 → 추천 품질 평가 근거 (발표용)
 - `VOICE_SESSION.code`: 5분·1회용, `status`: waiting / connected / closed
-- 커뮤니티 모델은 범위 확정 후 수정
+- `POST.category`: 설정 나눔 / 사이트 이용 도움, `POST.target`: 누구에게 맞는지(저시력 · 손 떨림 · 처음 쓰는 분 등)
+- `POST.setting_snapshot`: 작성 당시 UserSetting 값(JSON). 사이트 이용 도움 글은 비워 둘 수 있음
+- `POST_LIKE`: (post, user) 한 쌍에 하나만
 
 ---
 
@@ -563,7 +572,7 @@ screenmate/
 │  ├─ lexicon/                 # EasyTerm                                        (팀원 2)
 │  │  ├─ management/commands/collect_easy_terms.py   # 국립국어원 데이터 수집·정규화
 │  │  └─ fixtures/easy_terms.json                     # ★ 500개 이상 (NF1303)
-│  ├─ community/               # 검토 중 (CRUD) + fixtures                        (미정)
+│  ├─ community/               # 설정 나눔 Post·Comment·PostLike + fixtures         (팀원 1)
 │  └─ assist/                  # LLM, 요약, 의도, VoiceCommand                   (팀원 2)
 │     ├─ llm.py  prompts.py  intent_rules.py  masking.py
 │
@@ -587,21 +596,23 @@ screenmate/
 └─ web/                        # Vue 3 SPA — 본 서비스 (Vue 3 + vue-router + Pinia + Axios + Bootstrap 5.3)
 ```
 
-### 웹 SPA 페이지 (NF1304: 5개 이상 → 12개)
+### 웹 SPA 페이지 (NF1304: 5개 이상 → 10개)
 
-| URL | 페이지 | 담당 |
-|-----|--------|------|
-| `/` | 홈: 자주 가는 사이트, 최근 기록, 사용법 요약 | 팀원 2 |
-| `/words` | 쉬운 말 사전 목록·검색 (큰 글씨, 음성 검색) | 팀원 2 |
-| `/words/:id` | 낱말 상세 (쉬운 말, 뜻, 출처, 읽어 주기) | 팀원 2 |
-| `/community` | 커뮤니티 목록 (검토 중) | 미정 |
-| `/community/new` | 글쓰기 (음성 입력) | 미정 |
-| `/community/:id` | 글 상세 · 댓글 · 좋아요 | 미정 |
-| `/me/history` | 내 이용 기록 (자주 쓴 기능, 음성 명령) | 팀원 1 |
-| `/settings` | 글자 크기 · 고대비 · 읽기 속도 · 기본 모드 · 메뉴 위치·버튼 구성 · 폰 연결 | 팀원 2 |
-| `/login`, `/signup` | 회원 | 팀원 1 |
-| `/install` | 확장 프로그램 설치·사용 안내 | 팀원 2 |
-| `/remote/:code` | 폰 말하기 화면 (QR로 열림, 큰 말하기 버튼 + 큰 입력창) | 팀원 2 |
+웹 SPA는 **서비스 소개·설치 안내·계정·설정·커뮤니티**에 집중한다. 쉬운 말 사전은 확장의 재구성 화면·요약 안에서 쓰이는 데이터라 별도 웹 페이지를 두지 않는다.
+페이지별 자세한 기획은 `docs/web-pages.md`.
+
+| URL | 페이지 | 상단 메뉴 | 담당 |
+|-----|--------|:---:|------|
+| `/` | 홈: ScreenMate가 무엇인지, 사용법 3단계, 시작 안내 | ✅ | 팀원 1 |
+| `/install` | 확장 프로그램 설치·사용 안내 | ✅ | 팀원 1 |
+| `/login` | 로그인 (웹·확장 공용 토큰) | ✅ | 팀원 1 |
+| `/signup` | 회원가입 | ✅ | 팀원 1 |
+| `/settings` | 탭: 보기·듣기 / 메뉴 구성·폰 연결 / **내 이용 기록**(자주 쓴 기능·추천 반응·음성 명령) | ✅ (로그인 시) | 팀원 1 |
+| `/community` | 설정 나눔 목록 (분류·대상으로 거르기) | ✅ | 팀원 1 |
+| `/community/new` | 글쓰기 (내 설정 자동 첨부, 음성 입력) | – | 팀원 1 |
+| `/community/:id` | 글 상세 · 첨부 설정 · [내 설정에 적용] · 댓글 · 좋아요 | – | 팀원 1 |
+| `/community/:id/edit` | 글 수정 (작성자만) | – | 팀원 1 |
+| `/remote/:code` | 폰 말하기 화면. **확장 메뉴의 QR이 이 주소를 담고 있어 찍으면 바로 열림** (큰 말하기 버튼 + 큰 입력창) | 숨김 | 화면 틀 팀원 1 · QR·말하기 기능 팀원 2 |
 
 ### 접근성 디자인 기준 (오버레이·페이지 안 메뉴·웹 공통)
 - 기본 글자 20px 이상, 1.0 ~ 2.0배 조절 / 버튼 최소 48×48px
@@ -645,16 +656,17 @@ screenmate/
 | 필수 요구사항 | **기능 추천** (F1301): 점수 계산, ActionLog, 오버레이 "많이 쓰는 기능" | **쉬운 말 사전** (NF1303): 데이터 수집·정제·fixture, 요약·TTS 연동 |
 | 확장 | `content/` 전부: collector · executor · observer · mount(오버레이·메뉴를 붙일 Shadow DOM) · overlay | `menu/`(페이지 안 메뉴) · `offscreen/` · `background/` |
 | Django | 프로젝트 세팅, `accounts`, `recommend` | `assist`(LLM·프롬프트·의도·마스킹), `lexicon` |
-| 폰 연결 | – | `remote` 앱(VoiceSession·Utterance), QR 메뉴, `/remote/:code` 폰 화면, polling |
-| 웹 SPA | 로그인·회원가입, 이용 기록 | SPA 뼈대(라우터·Pinia·Axios·공통 접근성 CSS), 홈, 쉬운 말 사전, 설정(메뉴 구성 포함), 설치 안내, 폰 말하기 화면 |
-| 커뮤니티 | 범위 확정 후 배정 (권장: 백엔드 CRUD와 화면을 한 사람이 끝까지) | ← 같음 |
+| 폰 연결 | `/remote/:code` 화면 틀(웹 SPA 라우트·레이아웃) | `remote` 앱(VoiceSession·Utterance), QR 메뉴, `/remote/:code` 말하기·전송 기능, polling |
+| 웹 SPA | **전체**: SPA 뼈대(라우터·Pinia·Axios·공통 접근성 CSS), 홈, 설치 안내, 회원, 설정(메뉴 구성·이용 기록 탭), 커뮤니티 | `/remote/:code`의 QR·말하기 기능, 설정 항목 중 메뉴 버튼 목록 등 확장과 맞출 값 제공 |
+| 커뮤니티 | **설정 나눔** `community` 앱 CRUD + 웹 화면 4개 + [내 설정에 적용] (한 사람이 끝까지) | – |
 | 문서 | ERD, API 명세(accounts·recommend), **추천 알고리즘 기술 설명**, Git 원칙 정리 | 요구사항 정의서, API 명세(assist·lexicon), **데이터 출처·이용 조건**, 프롬프트 설계서, 생성형 AI 활용 정리 |
 | 테스트 | 대상 사이트 5곳 재구성·추천·실행기 점검 | 음성 명령 30문장 테스트, 요약 쉬움 점검, 시연 시나리오 |
 | **공동** | `shared/schema.js`(PageModel·Command), `shared/messages.js`, 와이어프레임, 대상 사이트 선정, manifest 권한, README·발표 자료, 통합 테스트 | ← 같음 |
 
 > 팀원 1의 content script는 모든 기능의 입력이라 일정이 밀리면 전체가 밀립니다.
+> 웹 SPA는 화면 일관성을 위해 팀원 1이 전체를 맡고(커뮤니티 포함), 팀원 2는 확장의 메뉴·음성·요약과 폰 연결 기능에 집중합니다.
 > 기능 추천은 오버레이가 "무엇을 크게 보여 줄지"를 정하는 일이라 팀원 1에게 두었고, 쉬운 말 사전은 요약·TTS와 같은 흐름이라 팀원 2에게 두었습니다.
-> 밀릴 때 넘기기 쉬운 조각: `BadgeLayer.vue`(번호 표시 모드), 이용 기록 페이지, 오버레이의 표·이미지 블록 컴포넌트.
+> 밀릴 때 넘기기 쉬운 조각: `BadgeLayer.vue`(번호 표시 모드), 설정 페이지의 이용 기록 탭, 오버레이의 표·이미지 블록 컴포넌트.
 
 ### 10-3. 서로 기다리지 않는 법
 - **1일차**: 확장 뼈대(manifest + 빈 content/menu/background + Vite 빌드)를 함께 만들고, `shared/schema.js`와 **가짜 PageModel JSON 3개**(뉴스 기사, 공공서비스 안내, 검색 결과)를 커밋
@@ -666,14 +678,14 @@ screenmate/
 
 ## 11. 설계 단계 체크리스트
 
-- [ ] **강사님께 한 줄 확인**: 명세 기준 형식은 맞음(0-1장). "웹 SPA가 본 서비스, Vue로 만든 Chrome 확장은 보조 클라이언트" 구성임을 공유
+- [x] **강사님께 한 줄 확인** (2026-12-11 가능 답변 받음): 명세 기준 형식은 맞음(0-1장). "웹 SPA가 본 서비스, Vue로 만든 Chrome 확장은 보조 클라이언트" 구성임을 공유
 - [ ] GitLab `13-pjt` 생성, 강사님 Maintainer 지정, 브랜치·커밋 원칙 README에 기록
 - [ ] 국립국어원 쉬운 말 데이터(공공언어 평가 대체어 목록, 다듬은 말) 내려받기·이용 허락 조건 확인 → 500개 이상 정제 가능한지 확인
 - [ ] 기능 추천 신호·화면 표시 방식 초안 (세부 가중치는 개발하며 확정)
-- [ ] 커뮤니티 주제·범위 확정 (CRUD 최소 범위 + 추가 소통 방식)
+- [x] 커뮤니티 주제·범위 확정 → "설정 나눔" (2-4장), 담당 팀원 1
 - [ ] 대상 사이트 5곳 선정 후 **실제로 DOM 수집이 잘 되는지 먼저 시험** (뉴스 기사, 공공서비스 안내, 포털 검색, 병원·은행 공지 등)
 - [ ] 사용자 시나리오 3개 (예: "손주가 보낸 뉴스 링크 읽기", "복지 혜택 검색", "병원 진료 시간 확인")
-- [ ] 와이어프레임: 오버레이 쉬운 화면(★ 많이 쓰는 기능) / 번호 표시 / 페이지 안 메뉴(펼침·접힘) / 폰 말하기 화면 / 웹 SPA 12페이지
+- [ ] 와이어프레임: 오버레이 쉬운 화면(★ 많이 쓰는 기능) / 번호 표시 / 페이지 안 메뉴(펼침·접힘) / 폰 말하기 화면 / 웹 SPA 10페이지
 - [ ] 배포 방식 정하기 (폰 연결은 HTTPS 필수) · 개발 중 테스트용 터널(ngrok 등)
 - [ ] `PageModel`·`Command`·메시지 프로토콜 확정
 - [ ] ERD, API 명세서, manifest 권한 목록
@@ -710,7 +722,7 @@ gantt
 
 **MVP 완료 기준**
 1. 대상 사이트 3곳에서 "사이트 접속 → Alt+S로 오버레이 켜기 → 쉬운 화면 + 요약 읽어 주기 → '○○ 검색해 줘' → 실제 검색 → 결과 페이지 자동 재구성 → '2번 눌러 줘' → '뒤로 가'"가 끊김 없이 동작
-2. 필수 요구사항: `loaddata`로 쉬운 말 500개 이상 로드 · 어떤 사이트에서든 "많이 쓰는 기능" 추천 표시와 이유 · 요약·재구성 화면에 쉬운 말 적용 · 커뮤니티 CRUD · 웹 SPA 12페이지 이동
+2. 필수 요구사항: `loaddata`로 쉬운 말 500개 이상 로드 · 어떤 사이트에서든 "많이 쓰는 기능" 추천 표시와 이유 · 요약·재구성 화면에 쉬운 말 적용 · 커뮤니티 CRUD(설정 나눔·내 설정에 적용) · 웹 SPA 10페이지 이동
 3. 메뉴의 말하기 버튼과 폰(QR)으로 말한 명령이 같은 결과를 냄
 
 ---

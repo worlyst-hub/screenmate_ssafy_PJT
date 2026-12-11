@@ -22,7 +22,7 @@
 ## 현재 상태
 
 - 틀 완료 (T-01~T-05): Django 프로젝트·토큰 로그인, 확장 MV3 빌드, Shadow DOM 오버레이(`Alt+S`), 공동 스키마 `extension/src/shared/`
-- `web/`은 아직 뼈대 없음 (팀원 2 영역). 진행 현황은 README.md, 작업 카드는 `docs/tasks/`
+- `web/`은 아직 뼈대 없음 (팀원 1 영역). 진행 현황은 README.md, 작업 카드는 `docs/tasks/`
 - 확장 메시지는 `shared/messages.js`의 `{ type, payload }` 형식과 함수만 쓴다. 문자열을 직접 쓰지 않는다
 
 ## 저장소 구조 (예정)
@@ -60,10 +60,11 @@ docs/        기획·설계 문서
 
 ## 역할 범위 (상대 영역은 상의 없이 크게 바꾸지 않음)
 
-- 팀원 1: `extension/src/content/`(DOM 수집·오버레이·실행기·Shadow DOM 마운트), `backend/accounts`, `backend/recommend`, 확장 ID 고정·로그인 방식 틀
-- 팀원 2: `extension/src/menu/`·`offscreen/`·`background/`, `backend/assist`·`lexicon`·`remote`, `web/` 뼈대와 대부분의 페이지
+- 팀원 1: `extension/src/content/`(DOM 수집·오버레이·실행기·Shadow DOM 마운트), `backend/accounts`·`recommend`·`community`, `web/` 전체, 확장 ID 고정·로그인 방식 틀
+- 팀원 2: `extension/src/menu/`·`offscreen/`·`background/`, `backend/assist`·`lexicon`·`remote`, `web/`의 `/remote/:code` QR·말하기 기능
 - 공동: `extension/src/shared/`(PageModel·Command 스키마, 메시지 형식). 변경 시 PR 설명에 변경 전/후 JSON을 적고 상대 리뷰를 받는다
-- 커뮤니티(`backend/community`, `web/` 커뮤니티 페이지)는 범위 확정 후 배정
+- 커뮤니티: 주제 "설정 나눔"(SKETCH 2-4), 백엔드·화면 모두 팀원 1
+- 웹 SPA 페이지 구성과 담당은 `docs/web-pages.md`를 따른다
 
 ## 작업 분담 (Codex · Claude Code)
 
@@ -90,4 +91,4 @@ docs/        기획·설계 문서
 - backend (`backend/`, 가상환경 `venv/`): `python manage.py migrate`, `python manage.py runserver`, `python manage.py test`
 - extension (`extension/`): `npm run build` 후 `chrome://extensions`에서 새로고침. `npm run dev`는 content만 다시 빌드
 - 공동 스키마 테스트 (저장소 루트): `node --test extension/src/shared/`
-- web: 뼈대 생성 후 추가 (팀원 2)
+- web: 뼈대 생성 후 추가 (팀원 1)
