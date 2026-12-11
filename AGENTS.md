@@ -21,8 +21,8 @@
 
 ## 현재 상태
 
-- 틀 완료 (T-01~T-05): Django 프로젝트·토큰 로그인, 확장 MV3 빌드, Shadow DOM 오버레이(`Alt+S`), 공동 스키마 `extension/src/shared/`
-- `web/`은 아직 뼈대 없음 (팀원 1 영역). 진행 현황은 README.md, 작업 카드는 `docs/tasks/`
+- 틀 완료 (T-01~T-06): Django 프로젝트·토큰 로그인, 확장 MV3 빌드, Shadow DOM 오버레이(`Alt+S`), 공동 스키마 `extension/src/shared/`
+- `web/` 뼈대 완료(T-06, 팀원 1 영역): 10개 경로는 빈 화면, 로그인 상태(Pinia `auth`)·Axios `api/client.js`·글자 크기(`ui`) 준비됨. 진행 현황은 README.md, 작업 카드는 `docs/tasks/`
 - 확장 메시지는 `shared/messages.js`의 `{ type, payload }` 형식과 함수만 쓴다. 문자열을 직접 쓰지 않는다
 
 ## 저장소 구조 (예정)
@@ -91,4 +91,4 @@ docs/        기획·설계 문서
 - backend (`backend/`, 가상환경 `venv/`): `python manage.py migrate`, `python manage.py runserver`, `python manage.py test`
 - extension (`extension/`): `npm run build` 후 `chrome://extensions`에서 새로고침. `npm run dev`는 content만 다시 빌드
 - 공동 스키마 테스트 (저장소 루트): `node --test extension/src/shared/`
-- web: 뼈대 생성 후 추가 (팀원 1)
+- web (`web/`): `npm run dev`(포트 5173 고정), `npm run build`

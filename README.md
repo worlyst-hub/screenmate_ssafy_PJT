@@ -30,7 +30,7 @@ SSAFY_1학기_최종_관통프로젝트 "AI기반 보조 디지털 이용 서비
 | 필수 요구사항 | Git 활용 | ✅ | 🔄 |
 | 필수 요구사항 | API Key 관리 | ✅ | ⬜ |
 | 필수 요구사항 | 데이터 확보 — 쉬운 말 사전 500개 이상 fixture | ✅ | ⬜ |
-| 필수 요구사항 | 페이지 다양성 — 웹 SPA 10페이지 | ✅ | ⬜ |
+| 필수 요구사항 | 페이지 다양성 — 웹 SPA 10페이지 | ✅ | 🔄 (경로·빈 화면) |
 
 ⬜ 시작 전 · 🔄 진행 중 · ✅ 완료
 
@@ -43,6 +43,7 @@ SSAFY_1학기_최종_관통프로젝트 "AI기반 보조 디지털 이용 서비
 | T-03 | 확장 프로그램 뼈대 (MV3, Vite 빌드) | ✅ |
 | T-04 | Shadow DOM 오버레이 + `Alt+S` 켜고 끄기 | ✅ |
 | T-05 | 공동 스키마 `shared/` (PageModel · Command · 메시지) + 가짜 PageModel 3개 | ✅ (팀원 2 리뷰 대기) |
+| T-06 | 웹 SPA 뼈대 (라우터 10개, 로그인 상태, 공통 레이아웃, 글자 크기 조절) | ✅ |
 
 ## 기술 스택
 
@@ -76,6 +77,17 @@ python manage.py test
 | GET | `/api/health/` | 서버 상태 확인 |
 
 - `extension/`, `web/`도 `.env.example`을 복사해 `.env`를 만든다 (`VITE_API_BASE_URL`만 사용)
+### 웹 SPA 실행
+
+```powershell
+cd web
+npm install
+copy .env.example .env   # VITE_API_BASE_URL (공개값만)
+npm run dev              # http://localhost:5173 (백엔드 runserver를 함께 켜 둔다)
+```
+
+- 경로·폴더 구조는 [web/README.md](./web/README.md), 페이지 기획은 [docs/web-pages.md](./docs/web-pages.md)
+
 ### 확장 프로그램 빌드
 
 ```powershell

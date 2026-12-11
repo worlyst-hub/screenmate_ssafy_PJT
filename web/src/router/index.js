@@ -1,0 +1,29 @@
+import { createRouter, createWebHistory } from 'vue-router'
+
+const routes = [
+  { path: '/', name: 'home', component: () => import('../views/HomeView.vue'), meta: { title: '홈' } },
+  { path: '/install', name: 'install', component: () => import('../views/InstallView.vue'), meta: { title: '설치 안내' } },
+  { path: '/login', name: 'login', component: () => import('../views/LoginView.vue'), meta: { title: '로그인' } },
+  { path: '/signup', name: 'signup', component: () => import('../views/SignupView.vue'), meta: { title: '회원가입' } },
+  { path: '/settings', name: 'settings', component: () => import('../views/SettingsView.vue'), meta: { title: '내 설정', requiresAuth: true } },
+  { path: '/community', name: 'community', component: () => import('../views/community/CommunityListView.vue'), meta: { title: '설정 나눔' } },
+  { path: '/community/new', name: 'community-new', component: () => import('../views/community/CommunityNewView.vue'), meta: { title: '글쓰기', requiresAuth: true } },
+  { path: '/community/:id', name: 'community-detail', component: () => import('../views/community/CommunityDetailView.vue'), meta: { title: '글 상세' } },
+  { path: '/community/:id/edit', name: 'community-edit', component: () => import('../views/community/CommunityEditView.vue'), meta: { title: '글 수정', requiresAuth: true } },
+  { path: '/remote/:code', name: 'remote', component: () => import('../views/RemoteView.vue'), meta: { title: '폰으로 말하기', bare: true } },
+  { path: '/:pathMatch(.*)*', name: 'not-found', component: () => import('../views/NotFoundView.vue'), meta: { title: '페이지를 찾을 수 없어요' } },
+]
+
+const router = createRouter({ history: createWebHistory(), routes })
+
+router.beforeEach((to) => {
+  if (to.meta.requiresAuth && !localStorage.getItem('sm_token')) {
+    return { name: 'login', query: { next: to.fullPath } }
+  }
+})
+
+router.afterEach((to) => {
+  document.title = `${to.meta.title} | ScreenMate`
+})
+
+export default router
