@@ -21,7 +21,9 @@
 
 ## 현재 상태
 
-- 설계 단계. 코드 뼈대는 아직 없음 (뼈대를 만들면 이 섹션과 "실행 명령"을 갱신)
+- 틀 완료 (T-01~T-05): Django 프로젝트·토큰 로그인, 확장 MV3 빌드, Shadow DOM 오버레이(`Alt+S`), 공동 스키마 `extension/src/shared/`
+- `web/`은 아직 뼈대 없음 (팀원 2 영역). 진행 현황은 README.md, 작업 카드는 `docs/tasks/`
+- 확장 메시지는 `shared/messages.js`의 `{ type, payload }` 형식과 함수만 쓴다. 문자열을 직접 쓰지 않는다
 
 ## 저장소 구조 (예정)
 
@@ -83,8 +85,9 @@ docs/        기획·설계 문서
 - 버튼마다 번호·글자·아이콘을 함께 표시하고 `aria-label`을 단다
 - 결과는 보여 주기와 읽어 주기를 함께 제공
 
-## 실행 명령 (뼈대 생성 후 갱신)
+## 실행 명령
 
-- backend: `python manage.py runserver`, `python manage.py test`
-- web: `npm run dev`, `npm run lint`
-- extension: `npm run build -- --watch` 후 `chrome://extensions`에서 다시 불러오기
+- backend (`backend/`, 가상환경 `venv/`): `python manage.py migrate`, `python manage.py runserver`, `python manage.py test`
+- extension (`extension/`): `npm run build` 후 `chrome://extensions`에서 새로고침. `npm run dev`는 content만 다시 빌드
+- 공동 스키마 테스트 (저장소 루트): `node --test extension/src/shared/`
+- web: 뼈대 생성 후 추가 (팀원 2)
