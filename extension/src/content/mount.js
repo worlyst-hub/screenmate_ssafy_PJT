@@ -1,4 +1,4 @@
-import { createApp } from 'vue'
+import { createApp, h, shallowRef } from 'vue'
 import OverlayApp from './overlay/OverlayApp.vue'
 
 const styles = `
@@ -15,6 +15,7 @@ const styles = `
 `
 
 let app = null
+const currentPageModel = shallowRef(undefined)
 
 export function createHost() {
   let host = document.getElementById('screenmate-root')
@@ -39,19 +40,29 @@ export function createHost() {
   return { overlay: host.shadowRoot.querySelector('.sm-overlay'), menu: host.shadowRoot.querySelector('.sm-menu') }
 }
 
-export function isOverlayOpen() { return app !== null }
+export function isOverlayOpen() {
+  return app !== null
+}
 
-export function openOverlay() {
+export function openOverlay(pageModel, onClose = closeOverlay) {
   if (app) return
   const { overlay } = createHost()
   overlay.hidden = false
-  app = createApp(OverlayApp, { onClose: closeOverlay })
+  currentPageModel.value = pageModel
+  app = createApp({
+    render: () => h(OverlayApp, { pageModel: currentPageModel.value, onClose }),
+  })
   app.mount(overlay)
+}
+
+export function updateOverlay(pageModel) {
+  if (app) currentPageModel.value = pageModel
 }
 
 export function closeOverlay() {
   if (!app) return
   app.unmount()
   app = null
+  currentPageModel.value = undefined
   createHost().overlay.hidden = true
 }

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"><title>가상 공공 안내 서비스</title></head>
+<body>
+  <main id="many-items"><h1>생활 안내</h1></main>
+  <aside role="dialog" aria-label="점검 안내">
+    <h2>시스템 정기점검 안내</h2>
+    <p>오늘 저녁에는 점검으로 서비스를 잠시 쉽니다.</p>
+    <button id="dialog-close">점검 안내 닫기</button>
+    <nav><a id="dialog-link" href="/alternative">대체 사이트 보기</a></nav>
+  </aside>
+  <section role="alertdialog">
+    <p>임시 운영 시간을 확인해 주세요.</p><button id="alert-close">운영 안내 닫기</button>
+  </section>
+  <section aria-modal="true">
+    <p>방문 예약을 확인해 주세요.</p><button id="modal-close">예약 안내 닫기</button>
+  </section>
+  <div style="position:fixed" data-left="200" data-top="150" width="620" height="470">
+    <p>가운데에 크게 나타나는 방문 안내입니다.</p><button id="fixed-close">방문 안내 닫기</button>
+  </div>
+  <aside role="dialog" hidden><p>제외숨은팝업</p><button>제외숨은닫기</button></aside>
+  <div style="position:fixed" data-left="0" data-top="0" width="1000" height="70">
+    <button id="fixed-menu">상단 고정 메뉴</button>
+  </div>
+  <div style="position:fixed" data-left="0" data-top="100" width="100" height="600">
+    <button id="fixed-side">왼쪽 고정 메뉴</button>
+  </div>
+</body>
+</html>

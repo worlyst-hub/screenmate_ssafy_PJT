@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <title>가상 주민 안내소</title>
+</head>
+<body>
+  <header><a href="/">주민 안내소 처음</a><button>로그인</button></header>
+  <aside role="dialog" aria-label="운영 안내">
+    <p>오늘은 안내소 운영 시간이 한 시간 짧습니다.</p>
+    <button>안내 닫기</button>
+  </aside>
+  <main>
+    <h1>기초 생활 지원 안내</h1>
+    <p>가까운 안내소에 필요한 서류를 준비하여 방문해 주세요.</p>
+    <ul><li>신분 확인 서류</li><li>신청서 한 부</li><li>주소 확인 서류</li></ul>
+    <table>
+      <caption>방문 가능 시간</caption>
+      <tr><th>요일</th><th>시간</th></tr>
+      <tr><td>평일</td><td>오전 9시부터 오후 6시까지</td></tr>
+    </table>
+    <img src="/guide.png" width="160" height="80" alt="안내소 방문 절차">
+    <a href="/guide"><img src="/guide-link.png" width="80" height="80" alt="안내 그림 보기"></a>
+    <section>
+      <h2>기초연금 안내</h2>
+      <button>더보기</button>
+      <button>신청하기</button>
+    </section>
+    <section>
+      <h2>주거 지원 안내</h2>
+      <button>더보기</button>
+    </section>
+    <button disabled>제외비활성버튼</button>
+    <button aria-disabled="true">제외접근성비활성</button>
+    <button aria-label="이름으로 찾는 도움말"></button>
+  </main>
+</body>
+</html>
