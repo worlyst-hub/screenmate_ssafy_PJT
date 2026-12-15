@@ -1,0 +1,18 @@
+# 로컬 환경설정과 비밀값
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Python 및 Django 로컬 파일
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+*.sqlite3
+*.sqlite3-*
+media/
+.coverage
+htmlcov/
+.pytest_cache/
