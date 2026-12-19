@@ -510,4 +510,25 @@ export const styles = `
   .sm-easy[data-size=narrow] .sm-article-card { flex-direction: column; align-items: stretch; }
   .sm-easy[data-size=narrow] .sm-shortcuts .sm-action { flex-wrap: wrap; }
   .sm-overlay { right: 0; padding-right: 48px; }
+  .sm-widget-head, .sm-widget-columns { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; margin-bottom: 24px; }
+  .sm-easy[data-size=wide] .sm-widget-head, .sm-easy[data-size=wide] .sm-widget-columns { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+  .sm-widget-main, .sm-widget-side { display: grid; gap: 24px; align-content: start; min-width: 0; }
+  .sm-widget, .sm-interest { min-width: 0; padding: 20px; border: 1px solid var(--sm-ink); border-radius: 16px; background: var(--sm-card); color: var(--sm-ink); }
+  .sm-widget-list, .sm-stock-list { list-style: none; margin: 16px 0; padding: 0; }
+  .sm-widget-list li + li, .sm-stock-list li + li { border-top: 1px solid var(--sm-ink); }
+  .sm-easy .sm-widget-list button { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 16px 0; border: 0; background: var(--sm-card); color: var(--sm-ink); }
+  .sm-widget-list img { width: 96px; height: 72px; object-fit: cover; flex: 0 0 auto; }
+  .sm-widget-story { display: grid; gap: 8px; flex: 1; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+  .sm-widget-source { font-size: 1em; }
+  .sm-widget-pager { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; justify-content: space-between; }
+  .sm-stock-list li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; padding: 12px 0; }
+  .sm-stock-change { background: #fff; color: #171717; padding: 4px; }
+  .sm-stock-change.up { color: #a12216; }
+  .sm-stock-change.down { color: #164ca1; }
+  .sm-easy[data-size=narrow] .sm-widget-list button { flex-wrap: wrap; }
+  .sm-easy[data-size=narrow] .sm-widget-story { flex-basis: 100%; }
+  .sm-easy .sm-widget button { min-width: 48px; min-height: 48px; font-size: 1em; white-space: normal; }
+  .sm-easy .sm-widget .sm-action-no { font-size: 1em; }
+  /* 오른쪽 열은 폭이 좁아 버튼을 한 줄에 하나씩 둔다 (글자가 세로로 쌓이지 않게) */
+  .sm-easy .sm-widget-side .sm-action-grid { grid-template-columns: minmax(0, 1fr); }
 `

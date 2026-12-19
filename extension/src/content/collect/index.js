@@ -5,6 +5,7 @@ import { isNoise, isAdvertisement } from './noise.js'
 import { pickSiteColor, pickSitePalette } from './color.js'
 import { actionIcon, shortcutElements } from './icons.js'
 import { collectInfo } from './info.js'
+import { collectWidgets } from './widgets.js'
 import { getLabel, normalizeText, readVisibleText } from './label.js'
 import { actionSelector, classify } from './classify.js'
 import { tagElement } from './tag.js'
@@ -492,9 +493,6 @@ export async function collectPage({
     }),
     nav: chosenNav.map(({ el }, index) => ({ id: tag(el, 'n'), label: navLabels[index] })),
   }
-  for (const el of oldTags) {
-    if (!used.has(el)) el.removeAttribute('data-sm-id')
-  }
 
   const content = [model.title, ...model.blocks.map(blockText)].join('\n')
   const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(content))
@@ -525,6 +523,13 @@ export async function collectPage({
         ? readVisibleText(sectionContainer(group).querySelector('h2, h3, h4'), options) : '')) : '',
     actionIds: group.candidates.map(candidate => candidate.el.getAttribute('data-sm-id')),
   }))
+  const sensitiveElements = inputCandidates.filter(item => item.sensitive).map(item => item.el)
+  const info = collectInfo(doc, options, sensitiveElements,
+    sectionGroups.map(group => ({ box: sectionContainer(group), key: group.candidates[0]?.el.getAttribute('data-sm-id') || group.title })))
+  const widgets = collectWidgets({ doc, groups: sectionGroups, sections, info, options, tag, sensitiveElements })
+  for (const el of oldTags) {
+    if (!used.has(el)) el.removeAttribute('data-sm-id')
+  }
   return {
     model,
     meta: {
@@ -540,8 +545,8 @@ export async function collectPage({
       labels: Object.fromEntries(chosen.filter(item => item.kind === 'link').map(item =>
         [item.el.getAttribute('data-sm-id'), maskText(readVisibleText(item.el, options)
           || item.el.getAttribute('aria-label') || item.el.getAttribute('title') || item.label)])),
-      info: collectInfo(doc, options, inputCandidates.filter(item => item.sensitive).map(item => item.el),
-        sectionGroups.map(group => ({ box: sectionContainer(group), key: group.candidates[0]?.el.getAttribute('data-sm-id') || group.title }))),
+      info,
+      widgets,
       dialog: {
         blockIds: chosenBlocks.flatMap((item, index) => item.dialog ? [model.blocks[index].id] : []),
         actionIds: chosen.flatMap((item, index) => item.dialog && item !== searchCandidate

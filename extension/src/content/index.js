@@ -18,17 +18,32 @@ let collectionVersion = 0
 let previousSignature = ''
 let previousAddress = ''
 let addressTimer = null
+let interests = null
+let interestsVersion = 0
+const storage = globalThis.chrome?.storage
+storage?.onChanged?.addListener((changes, area) => {
+  if (area !== 'local' || !changes.sm_interests) return
+  interestsVersion += 1
+  interests = changes.sm_interests.newValue ?? null
+  if (isOverlayOpen()) void refreshOverlay()
+})
+const initialInterestsVersion = interestsVersion
+const interestsReady = storage?.local?.get('sm_interests').then(result => {
+  if (interestsVersion === initialInterestsVersion) interests = result.sm_interests ?? null
+}).catch(() => {}) ?? Promise.resolve()
 
 async function refreshOverlay() {
   const version = ++collectionVersion
   const startedAt = performance.now()
   try {
+    await interestsReady
     const { model, meta } = await collectPage()
     if (!isOverlayOpen() || version !== collectionVersion) return
     if (!validatePageModel(model).ok) {
       throw new Error('페이지 수집 결과 형식이 올바르지 않습니다')
     }
     meta.pageUrl = location.href
+    meta.interests = interests
     const signature = collectionSignature(model, meta)
     if (signature === previousSignature && previousAddress === location.href) return
     previousSignature = signature

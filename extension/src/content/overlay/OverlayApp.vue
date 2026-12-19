@@ -5,10 +5,13 @@ import { contrastRatio, readableColor } from '../collect/color.js'
 import TopBar from './TopBar.vue'
 import HomeScreen from './HomeScreen.vue'
 import DetailScreen from './DetailScreen.vue'
+import WidgetScreen from './WidgetScreen.vue'
+import { buildWidgetView } from '../view/widgetView.js'
 
 const props = defineProps({
   model: { type: Object, default: undefined },
   meta: { type: Object, default: undefined },
+  interests: { type: Object, default: undefined },
   onClose: { type: Function, required: true },
   runCommand: { type: Function, required: true },
 })
@@ -20,8 +23,25 @@ const expanded = ref({})
 const positions = new Map()
 let observer
 const size = computed(() => width.value / scale.value >= 1000 ? 'wide' : width.value / scale.value >= 650 ? 'mid' : 'narrow')
-const view = computed(() => props.model && props.meta
-  ? buildEasyView(props.model, props.meta, { screen: screen.value, expanded: expanded.value }) : null)
+const widgetView = computed(() => props.model && props.meta
+  ? buildWidgetView(props.model, props.meta, {
+    interests: props.interests ?? props.meta.interests ?? null, expanded: expanded.value,
+  }) : null)
+const view = computed(() => {
+  if (!props.model || !props.meta) return null
+  const easy = buildEasyView(props.model, props.meta, { screen: screen.value, expanded: expanded.value })
+  const extra = typeof screen.value === 'object'
+    && widgetView.value?.extraCategories.find(category => category.key === screen.value.section)
+  if (!extra) return easy
+  let number = 1
+  let hiddenCount = 0
+  const groups = extra.groups.map(group => {
+    const shown = expanded.value[extra.key] ? group.actions : group.actions.slice(0, 9)
+    hiddenCount += group.actions.length - shown.length
+    return { ...group, actions: shown.map(action => ({ ...action, no: number++ })) }
+  })
+  return { ...easy, screen: 'detail', detail: { ...extra, groups, hiddenCount } }
+})
 const theme = computed(() => {
   const palette = props.meta?.palette ?? { page: '#f7f7f8', card: '#ffffff', ink: '#2c2e33', accent: props.meta?.siteColor ?? '#17337a', accent2: '#17337a' }
   const ink = readableColor(palette.ink, [palette.page, palette.card, '#ffffff'])
@@ -84,6 +104,7 @@ const readAction = id => props.runCommand({ action: 'READ', target: id })
     <div class="sm-content">
       <p v-if="model === undefined" role="status">페이지를 읽고 있어요</p>
       <p v-else-if="!view" role="status">이 페이지는 아직 읽지 못했어요</p>
+      <WidgetScreen v-else-if="widgetView && view.screen === 'home'" :view="widgetView" @open="openAction" @command="runCommand" @select="select" @expand="expanded[$event] = true" @others="expanded.others = !expanded.others" />
       <HomeScreen v-else-if="view.screen === 'home'" :home="view.home" @open="openAction" @read="readPage" @command="runCommand" @select="select" @hidden="onClose" />
       <DetailScreen v-else :detail="view.detail" @back="select('home')" @select="select" @open="openAction" @read="readAction" @expand="expanded[$event] = true" />
     </div>

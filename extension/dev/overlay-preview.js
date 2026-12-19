@@ -1,5 +1,5 @@
 import { collectPage } from '../src/content/collect/index.js'
-import { openOverlay, closeOverlay, isOverlayOpen } from '../src/content/mount.js'
+import { openOverlay, closeOverlay, isOverlayOpen, updateOverlay } from '../src/content/mount.js'
 import { runCommand } from '../src/content/executor.js'
 
 const fixtures = import.meta.glob('../src/content/collect/fixtures/*.html', {
@@ -8,10 +8,16 @@ const fixtures = import.meta.glob('../src/content/collect/fixtures/*.html', {
 })
 const requested = new URLSearchParams(location.search).get('f') ?? 'public'
 const loadFixture = fixtures[`../src/content/collect/fixtures/${requested}.html`]
+const interestOptions = [null, { mode: 'manual', topics: ['news', 'weather', 'finance'] },
+  { mode: 'manual', topics: ['shopping', 'blog'] }]
+let interestIndex = Number(new URLSearchParams(location.search).get('interests')) || 0
+let currentPage
 
 async function showOverlay() {
   if (isOverlayOpen()) return
   const page = await collectPage()
+  page.meta.interests = interestOptions[interestIndex] ?? null
+  currentPage = page
   openOverlay(page, closeOverlay, command => runCommand(command, {
     openOverlay: showOverlay,
     closeOverlay,
@@ -45,6 +51,33 @@ async function preview() {
   await showOverlay()
   const params = new URLSearchParams(location.search)
   const shadow = document.getElementById('screenmate-root').shadowRoot
+  const controls = document.createElement('div')
+  controls.style.cssText = 'position:fixed;right:52px;bottom:4px;z-index:1;pointer-events:auto;background:white;color:#171717;padding:8px;font:20px sans-serif;max-width:90vw;display:flex;flex-wrap:wrap;gap:8px'
+  const fixtureSelect = document.createElement('select')
+  fixtureSelect.setAttribute('aria-label', '미리보기 자료')
+  for (const path of Object.keys(fixtures)) {
+    const name = path.split('/').at(-1).replace('.html', '')
+    fixtureSelect.add(new Option(name, name, false, name === requested))
+  }
+  fixtureSelect.addEventListener('change', () => {
+    const url = new URL(location.href)
+    url.searchParams.set('f', fixtureSelect.value)
+    url.searchParams.set('interests', interestIndex)
+    location.href = url.href
+  })
+  const interestSelect = document.createElement('select')
+  interestSelect.setAttribute('aria-label', '미리보기 관심사')
+  ;['관심사 없음', '뉴스 · 날씨 · 증권', '쇼핑 · 블로그'].forEach((label, index) => {
+    interestSelect.add(new Option(label, index, false, index === interestIndex))
+  })
+  interestSelect.addEventListener('change', () => {
+    interestIndex = Number(interestSelect.value)
+    currentPage = { ...currentPage, meta: { ...currentPage.meta, interests: interestOptions[interestIndex] } }
+    updateOverlay(currentPage)
+  })
+  for (const select of [fixtureSelect, interestSelect]) select.style.cssText = 'font:inherit;min-height:48px;max-width:100%'
+  controls.append(fixtureSelect, interestSelect)
+  shadow.append(controls)
   const width = Number(params.get('w'))
   if (width >= 240) {
     const overlay = shadow.querySelector('.sm-overlay')
