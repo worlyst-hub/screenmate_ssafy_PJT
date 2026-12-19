@@ -1,0 +1,842 @@
+[
+  {
+    "model": "recommend.actionlog",
+    "pk": 1001,
+    "fields": {
+      "user": 1001,
+      "domain": "plus.gov.kr",
+      "url_pattern": "/",
+      "action_label": "통합검색",
+      "function_type": "search",
+      "topic": "government",
+      "was_recommended": true,
+      "clicked_at": "2026-12-18T03:00:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1002,
+    "fields": {
+      "user": 1002,
+      "domain": "plus.gov.kr",
+      "url_pattern": "/",
+      "action_label": "통합검색",
+      "function_type": "search",
+      "topic": "government",
+      "was_recommended": false,
+      "clicked_at": "2026-12-18T03:01:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1003,
+    "fields": {
+      "user": 1003,
+      "domain": "plus.gov.kr",
+      "url_pattern": "/",
+      "action_label": "통합검색",
+      "function_type": "search",
+      "topic": "government",
+      "was_recommended": false,
+      "clicked_at": "2026-12-18T03:02:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1004,
+    "fields": {
+      "user": 1001,
+      "domain": "plus.gov.kr",
+      "url_pattern": "/",
+      "action_label": "통합검색",
+      "function_type": "search",
+      "topic": "government",
+      "was_recommended": true,
+      "clicked_at": "2026-12-18T03:03:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1005,
+    "fields": {
+      "user": 1002,
+      "domain": "plus.gov.kr",
+      "url_pattern": "/",
+      "action_label": "통합검색",
+      "function_type": "search",
+      "topic": "government",
+      "was_recommended": false,
+      "clicked_at": "2026-12-18T03:04:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1006,
+    "fields": {
+      "user": 1003,
+      "domain": "plus.gov.kr",
+      "url_pattern": "/",
+      "action_label": "통합검색",
+      "function_type": "search",
+      "topic": "government",
+      "was_recommended": false,
+      "clicked_at": "2026-12-18T03:05:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1007,
+    "fields": {
+      "user": 1001,
+      "domain": "plus.gov.kr",
+      "url_pattern": "/",
+      "action_label": "통합검색",
+      "function_type": "search",
+      "topic": "government",
+      "was_recommended": true,
+      "clicked_at": "2026-12-18T03:06:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1008,
+    "fields": {
+      "user": 1002,
+      "domain": "plus.gov.kr",
+      "url_pattern": "/",
+      "action_label": "통합검색",
+      "function_type": "search",
+      "topic": "government",
+      "was_recommended": false,
+      "clicked_at": "2026-12-18T03:07:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1009,
+    "fields": {
+      "user": 1003,
+      "domain": "plus.gov.kr",
+      "url_pattern": "/",
+      "action_label": "통합검색",
+      "function_type": "search",
+      "topic": "government",
+      "was_recommended": false,
+      "clicked_at": "2026-12-18T03:08:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1010,
+    "fields": {
+      "user": 1001,
+      "domain": "plus.gov.kr",
+      "url_pattern": "/",
+      "action_label": "통합검색",
+      "function_type": "search",
+      "topic": "government",
+      "was_recommended": true,
+      "clicked_at": "2026-12-18T03:09:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1011,
+    "fields": {
+      "user": 1002,
+      "domain": "plus.gov.kr",
+      "url_pattern": "/",
+      "action_label": "통합검색",
+      "function_type": "search",
+      "topic": "government",
+      "was_recommended": false,
+      "clicked_at": "2026-12-18T03:10:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1012,
+    "fields": {
+      "user": 1003,
+      "domain": "plus.gov.kr",
+      "url_pattern": "/",
+      "action_label": "통합검색",
+      "function_type": "search",
+      "topic": "government",
+      "was_recommended": false,
+      "clicked_at": "2026-12-18T03:11:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1013,
+    "fields": {
+      "user": 1001,
+      "domain": "plus.gov.kr",
+      "url_pattern": "/",
+      "action_label": "통합검색",
+      "function_type": "search",
+      "topic": "government",
+      "was_recommended": true,
+      "clicked_at": "2026-12-18T03:12:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1014,
+    "fields": {
+      "user": 1002,
+      "domain": "plus.gov.kr",
+      "url_pattern": "/",
+      "action_label": "통합검색",
+      "function_type": "search",
+      "topic": "government",
+      "was_recommended": false,
+      "clicked_at": "2026-12-18T03:13:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1015,
+    "fields": {
+      "user": 1003,
+      "domain": "plus.gov.kr",
+      "url_pattern": "/",
+      "action_label": "통합검색",
+      "function_type": "search",
+      "topic": "government",
+      "was_recommended": false,
+      "clicked_at": "2026-12-18T03:14:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1016,
+    "fields": {
+      "user": 1001,
+      "domain": "plus.gov.kr",
+      "url_pattern": "/",
+      "action_label": "통합검색",
+      "function_type": "search",
+      "topic": "government",
+      "was_recommended": true,
+      "clicked_at": "2026-12-18T03:15:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1017,
+    "fields": {
+      "user": 1002,
+      "domain": "plus.gov.kr",
+      "url_pattern": "/",
+      "action_label": "통합검색",
+      "function_type": "search",
+      "topic": "government",
+      "was_recommended": false,
+      "clicked_at": "2026-12-18T03:16:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1018,
+    "fields": {
+      "user": 1003,
+      "domain": "plus.gov.kr",
+      "url_pattern": "/",
+      "action_label": "통합검색",
+      "function_type": "search",
+      "topic": "government",
+      "was_recommended": false,
+      "clicked_at": "2026-12-18T03:17:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1019,
+    "fields": {
+      "user": 1001,
+      "domain": "plus.gov.kr",
+      "url_pattern": "/",
+      "action_label": "통합검색",
+      "function_type": "search",
+      "topic": "government",
+      "was_recommended": true,
+      "clicked_at": "2026-12-18T03:18:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1020,
+    "fields": {
+      "user": 1002,
+      "domain": "plus.gov.kr",
+      "url_pattern": "/",
+      "action_label": "통합검색",
+      "function_type": "search",
+      "topic": "government",
+      "was_recommended": false,
+      "clicked_at": "2026-12-18T03:19:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1021,
+    "fields": {
+      "user": 1003,
+      "domain": "plus.gov.kr",
+      "url_pattern": "/",
+      "action_label": "통합검색",
+      "function_type": "search",
+      "topic": "government",
+      "was_recommended": false,
+      "clicked_at": "2026-12-18T03:20:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1022,
+    "fields": {
+      "user": 1001,
+      "domain": "plus.gov.kr",
+      "url_pattern": "/",
+      "action_label": "통합검색",
+      "function_type": "search",
+      "topic": "government",
+      "was_recommended": true,
+      "clicked_at": "2026-12-18T03:21:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1023,
+    "fields": {
+      "user": 1002,
+      "domain": "plus.gov.kr",
+      "url_pattern": "/",
+      "action_label": "통합검색",
+      "function_type": "search",
+      "topic": "government",
+      "was_recommended": false,
+      "clicked_at": "2026-12-18T03:22:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1024,
+    "fields": {
+      "user": 1003,
+      "domain": "plus.gov.kr",
+      "url_pattern": "/",
+      "action_label": "통합검색",
+      "function_type": "search",
+      "topic": "government",
+      "was_recommended": false,
+      "clicked_at": "2026-12-18T03:23:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1025,
+    "fields": {
+      "user": 1001,
+      "domain": "plus.gov.kr",
+      "url_pattern": "/",
+      "action_label": "통합검색",
+      "function_type": "search",
+      "topic": "government",
+      "was_recommended": true,
+      "clicked_at": "2026-12-18T03:24:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1026,
+    "fields": {
+      "user": 1002,
+      "domain": "plus.gov.kr",
+      "url_pattern": "/",
+      "action_label": "통합검색",
+      "function_type": "search",
+      "topic": "government",
+      "was_recommended": false,
+      "clicked_at": "2026-12-18T03:25:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1027,
+    "fields": {
+      "user": 1003,
+      "domain": "plus.gov.kr",
+      "url_pattern": "/",
+      "action_label": "통합검색",
+      "function_type": "search",
+      "topic": "government",
+      "was_recommended": false,
+      "clicked_at": "2026-12-18T03:26:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1028,
+    "fields": {
+      "user": 1001,
+      "domain": "plus.gov.kr",
+      "url_pattern": "/",
+      "action_label": "민원 조회",
+      "function_type": "lookup",
+      "topic": "government",
+      "was_recommended": true,
+      "clicked_at": "2026-12-18T03:27:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1029,
+    "fields": {
+      "user": 1002,
+      "domain": "plus.gov.kr",
+      "url_pattern": "/",
+      "action_label": "민원 조회",
+      "function_type": "lookup",
+      "topic": "government",
+      "was_recommended": false,
+      "clicked_at": "2026-12-18T03:28:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1030,
+    "fields": {
+      "user": 1003,
+      "domain": "plus.gov.kr",
+      "url_pattern": "/",
+      "action_label": "민원 조회",
+      "function_type": "lookup",
+      "topic": "government",
+      "was_recommended": false,
+      "clicked_at": "2026-12-18T03:29:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1031,
+    "fields": {
+      "user": 1001,
+      "domain": "www.daum.net",
+      "url_pattern": "/",
+      "action_label": "오늘의 스포츠",
+      "function_type": "content",
+      "topic": "sports",
+      "was_recommended": true,
+      "clicked_at": "2026-12-18T05:00:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1032,
+    "fields": {
+      "user": 1002,
+      "domain": "www.daum.net",
+      "url_pattern": "/",
+      "action_label": "오늘의 스포츠",
+      "function_type": "content",
+      "topic": "sports",
+      "was_recommended": false,
+      "clicked_at": "2026-12-18T05:01:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1033,
+    "fields": {
+      "user": 1003,
+      "domain": "www.daum.net",
+      "url_pattern": "/",
+      "action_label": "오늘의 스포츠",
+      "function_type": "content",
+      "topic": "sports",
+      "was_recommended": false,
+      "clicked_at": "2026-12-18T05:02:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1034,
+    "fields": {
+      "user": 1001,
+      "domain": "www.daum.net",
+      "url_pattern": "/",
+      "action_label": "오늘의 스포츠",
+      "function_type": "content",
+      "topic": "sports",
+      "was_recommended": true,
+      "clicked_at": "2026-12-18T05:03:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1035,
+    "fields": {
+      "user": 1002,
+      "domain": "www.daum.net",
+      "url_pattern": "/",
+      "action_label": "오늘의 스포츠",
+      "function_type": "content",
+      "topic": "sports",
+      "was_recommended": false,
+      "clicked_at": "2026-12-18T05:04:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1036,
+    "fields": {
+      "user": 1003,
+      "domain": "www.daum.net",
+      "url_pattern": "/",
+      "action_label": "오늘의 스포츠",
+      "function_type": "content",
+      "topic": "sports",
+      "was_recommended": false,
+      "clicked_at": "2026-12-18T05:05:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1037,
+    "fields": {
+      "user": 1001,
+      "domain": "www.daum.net",
+      "url_pattern": "/",
+      "action_label": "오늘의 스포츠",
+      "function_type": "content",
+      "topic": "sports",
+      "was_recommended": true,
+      "clicked_at": "2026-12-18T05:06:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1038,
+    "fields": {
+      "user": 1002,
+      "domain": "www.daum.net",
+      "url_pattern": "/",
+      "action_label": "오늘의 스포츠",
+      "function_type": "content",
+      "topic": "sports",
+      "was_recommended": false,
+      "clicked_at": "2026-12-18T05:07:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1039,
+    "fields": {
+      "user": 1003,
+      "domain": "www.daum.net",
+      "url_pattern": "/",
+      "action_label": "오늘의 스포츠",
+      "function_type": "content",
+      "topic": "sports",
+      "was_recommended": false,
+      "clicked_at": "2026-12-18T05:08:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1040,
+    "fields": {
+      "user": 1001,
+      "domain": "www.daum.net",
+      "url_pattern": "/",
+      "action_label": "오늘의 스포츠",
+      "function_type": "content",
+      "topic": "sports",
+      "was_recommended": true,
+      "clicked_at": "2026-12-18T05:09:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1041,
+    "fields": {
+      "user": 1002,
+      "domain": "www.daum.net",
+      "url_pattern": "/",
+      "action_label": "오늘의 스포츠",
+      "function_type": "content",
+      "topic": "sports",
+      "was_recommended": false,
+      "clicked_at": "2026-12-18T05:10:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1042,
+    "fields": {
+      "user": 1003,
+      "domain": "www.daum.net",
+      "url_pattern": "/",
+      "action_label": "오늘의 스포츠",
+      "function_type": "content",
+      "topic": "sports",
+      "was_recommended": false,
+      "clicked_at": "2026-12-18T05:11:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1043,
+    "fields": {
+      "user": 1001,
+      "domain": "www.daum.net",
+      "url_pattern": "/",
+      "action_label": "오늘의 스포츠",
+      "function_type": "content",
+      "topic": "sports",
+      "was_recommended": true,
+      "clicked_at": "2026-12-18T05:12:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1044,
+    "fields": {
+      "user": 1002,
+      "domain": "www.daum.net",
+      "url_pattern": "/",
+      "action_label": "오늘의 스포츠",
+      "function_type": "content",
+      "topic": "sports",
+      "was_recommended": false,
+      "clicked_at": "2026-12-18T05:13:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1045,
+    "fields": {
+      "user": 1003,
+      "domain": "www.daum.net",
+      "url_pattern": "/",
+      "action_label": "오늘의 스포츠",
+      "function_type": "content",
+      "topic": "sports",
+      "was_recommended": false,
+      "clicked_at": "2026-12-18T05:14:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1046,
+    "fields": {
+      "user": 1001,
+      "domain": "www.daum.net",
+      "url_pattern": "/",
+      "action_label": "오늘의 스포츠",
+      "function_type": "content",
+      "topic": "sports",
+      "was_recommended": true,
+      "clicked_at": "2026-12-18T05:15:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1047,
+    "fields": {
+      "user": 1002,
+      "domain": "www.daum.net",
+      "url_pattern": "/",
+      "action_label": "오늘의 스포츠",
+      "function_type": "content",
+      "topic": "sports",
+      "was_recommended": false,
+      "clicked_at": "2026-12-18T05:16:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1048,
+    "fields": {
+      "user": 1003,
+      "domain": "www.daum.net",
+      "url_pattern": "/",
+      "action_label": "오늘의 스포츠",
+      "function_type": "content",
+      "topic": "sports",
+      "was_recommended": false,
+      "clicked_at": "2026-12-18T05:17:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1049,
+    "fields": {
+      "user": 1001,
+      "domain": "www.daum.net",
+      "url_pattern": "/",
+      "action_label": "오늘의 스포츠",
+      "function_type": "content",
+      "topic": "sports",
+      "was_recommended": true,
+      "clicked_at": "2026-12-18T05:18:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1050,
+    "fields": {
+      "user": 1002,
+      "domain": "www.daum.net",
+      "url_pattern": "/",
+      "action_label": "오늘의 스포츠",
+      "function_type": "content",
+      "topic": "sports",
+      "was_recommended": false,
+      "clicked_at": "2026-12-18T05:19:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1051,
+    "fields": {
+      "user": 1003,
+      "domain": "www.daum.net",
+      "url_pattern": "/",
+      "action_label": "오늘의 스포츠",
+      "function_type": "content",
+      "topic": "sports",
+      "was_recommended": false,
+      "clicked_at": "2026-12-18T05:20:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1052,
+    "fields": {
+      "user": 1001,
+      "domain": "www.daum.net",
+      "url_pattern": "/",
+      "action_label": "오늘의 스포츠",
+      "function_type": "content",
+      "topic": "sports",
+      "was_recommended": true,
+      "clicked_at": "2026-12-18T05:21:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1053,
+    "fields": {
+      "user": 1002,
+      "domain": "www.daum.net",
+      "url_pattern": "/",
+      "action_label": "오늘의 스포츠",
+      "function_type": "content",
+      "topic": "sports",
+      "was_recommended": false,
+      "clicked_at": "2026-12-18T05:22:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1054,
+    "fields": {
+      "user": 1003,
+      "domain": "www.daum.net",
+      "url_pattern": "/",
+      "action_label": "오늘의 스포츠",
+      "function_type": "content",
+      "topic": "sports",
+      "was_recommended": false,
+      "clicked_at": "2026-12-18T05:23:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1055,
+    "fields": {
+      "user": 1001,
+      "domain": "www.daum.net",
+      "url_pattern": "/",
+      "action_label": "오늘의 스포츠",
+      "function_type": "content",
+      "topic": "sports",
+      "was_recommended": true,
+      "clicked_at": "2026-12-18T05:24:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1056,
+    "fields": {
+      "user": 1002,
+      "domain": "www.daum.net",
+      "url_pattern": "/",
+      "action_label": "오늘의 스포츠",
+      "function_type": "content",
+      "topic": "sports",
+      "was_recommended": false,
+      "clicked_at": "2026-12-18T05:25:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1057,
+    "fields": {
+      "user": 1003,
+      "domain": "www.daum.net",
+      "url_pattern": "/",
+      "action_label": "오늘의 스포츠",
+      "function_type": "content",
+      "topic": "sports",
+      "was_recommended": false,
+      "clicked_at": "2026-12-18T05:26:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1058,
+    "fields": {
+      "user": 1001,
+      "domain": "www.daum.net",
+      "url_pattern": "/",
+      "action_label": "오늘의 뉴스",
+      "function_type": "content",
+      "topic": "news",
+      "was_recommended": true,
+      "clicked_at": "2026-12-18T05:27:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1059,
+    "fields": {
+      "user": 1002,
+      "domain": "www.daum.net",
+      "url_pattern": "/",
+      "action_label": "오늘의 뉴스",
+      "function_type": "content",
+      "topic": "news",
+      "was_recommended": false,
+      "clicked_at": "2026-12-18T05:28:00Z"
+    }
+  },
+  {
+    "model": "recommend.actionlog",
+    "pk": 1060,
+    "fields": {
+      "user": 1003,
+      "domain": "www.daum.net",
+      "url_pattern": "/",
+      "action_label": "오늘의 뉴스",
+      "function_type": "content",
+      "topic": "news",
+      "was_recommended": false,
+      "clicked_at": "2026-12-18T05:29:00Z"
+    }
+  }
+]
