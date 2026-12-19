@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { setTimeout as wait } from 'node:timers/promises'
 import { JSDOM } from 'jsdom'
-import { collectPageModel } from './index.js'
+import { collectPage, collectPageModel } from './index.js'
 import { isVisible } from './visible.js'
 import { isNoise } from './noise.js'
 import { findMainRoot } from './root.js'
@@ -13,6 +13,7 @@ import { maskText } from './mask.js'
 import { pickSiteColor, contrastRatio } from './color.js'
 import { observePage } from './observe.js'
 import { validatePageModel } from '../../shared/schema.js'
+import { loadFixture } from './fixture.js'
 
 function createDocument(t, html) {
   const dom = new JSDOM(html, { url: 'https://example.test/page?query=private#secret' })
@@ -41,6 +42,55 @@ async function fixture(t, name) {
 function collect(doc) {
   return collectPageModel({ doc, now: () => new Date('2026-12-14T00:00:00.000Z') })
 }
+
+test('화면 정보: 공공 안내의 색과 제목별 구역을 스키마 밖에 제공한다', async t => {
+  const doc = await fixture(t, 'public')
+  const { model, meta } = await collectPage({ doc })
+  assert.deepEqual(validatePageModel(model), { ok: true, errors: [] })
+  assert.ok(contrastRatio(meta.siteColor, '#ffffff') >= 4.5)
+  assert.equal(meta.host, 'example.test')
+  assert.equal('meta' in model, false)
+  const section = meta.sections.find(item => item.title === '기초연금 안내')
+  assert.equal(section.actionIds.length, 2)
+  assert.deepEqual(meta.sections.flatMap(item => item.actionIds),
+    model.actions.filter(action => !meta.dialog.actionIds.includes(action.id)).map(action => action.id))
+  assert.equal(meta.hidden.ads, 0)
+})
+
+test('화면 정보: 모든 팝업 글과 버튼은 일반 구역과 분리된다', async t => {
+  const doc = await fixture(t, 'dialogs')
+  const { model, meta } = await collectPage({ doc })
+  const ids = ['dialog-close', 'dialog-link', 'alert-close', 'modal-close', 'fixed-close']
+    .map(id => doc.getElementById(id).dataset.smId)
+  assert.deepEqual(meta.dialog.actionIds, ids)
+  assert.equal(model.actions[0].no, 1)
+  assert.ok(meta.dialog.blockIds.length >= 5)
+  assert.ok(meta.sections.every(section => section.actionIds.every(id => !ids.includes(id))))
+  assert.ok(meta.sections.every(section => section.title === '바로 가기'))
+})
+
+test('화면 정보: 포털의 광고 상자를 세고 버튼 순서와 검색 연결을 유지한다', async t => {
+  const doc = await fixture(t, 'portal')
+  const { model, meta } = await collectPage({ doc })
+  assert.equal(meta.hidden.ads, 1)
+  assert.ok(contrastRatio(meta.siteColor, '#ffffff') >= 4.5)
+  assert.deepEqual(meta.sections.flatMap(section => section.actionIds),
+    model.actions.filter(action => action.id !== model.inputs[0].submit_id).map(action => action.id))
+  assert.ok(meta.sections.some(section => section.title === '바로 가기'))
+  assert.ok(model.actions.some(action => action.id === model.inputs[0].submit_id))
+})
+
+test('광고 개수는 중첩 광고와 숨은 광고, 쿠키 배너를 중복으로 세지 않는다', async t => {
+  const doc = createDocument(t, `
+    <main><h1>안내</h1><p>여기는 본문입니다.</p></main>
+    <aside class="ad-box"><div class="ad-inner">광고 내용</div></aside>
+    <div hidden class="ad-box">숨은 광고</div>
+    <div class="cookie-banner">쿠키 동의</div>
+    <span>AD</span><div><a href="/ad">협찬 상품</a></div>
+  `)
+  const { meta } = await collectPage({ doc })
+  assert.equal(meta.hidden.ads, 2)
+})
 
 for (const name of ['portal', 'public', 'news', 'form']) {
   test(`${name}: 스키마, 제외 영역, 실제 꼬리표와 재수집 안정성`, async t => {
@@ -71,7 +121,7 @@ test('포털의 60개 링크는 본문 우선 50개로 제한하고 문서 순�
   assert.equal(model.actions.length, 50)
   assert.deepEqual(model.actions.map(action => action.no), Array.from({ length: 50 }, (_, i) => i + 1))
   assert.ok(model.actions.every(action => doc.querySelector(`main [data-sm-id="${action.id}"]`)))
-  assert.deepEqual(model.nav.map(item => item.label), ['편지함', '날씨'])
+  assert.deepEqual(model.nav.map(item => item.label), ['편지함', '날씨', '아래 안내'])
   assert.ok(model.nav.every(item => item.id.startsWith('n')))
   assert.equal(model.blocks.filter(block => block.type === 'list').length, 0)
   assert.equal(model.inputs[0].submit_id, doc.getElementById('search-submit').dataset.smId)
@@ -83,8 +133,8 @@ test('본문 제목으로 중복 이름을 구분하고 목록·표·이미지�
   assert.ok(model.actions.some(action => action.label === '더보기 (기초연금 안내)'))
   assert.ok(model.actions.some(action => action.label === '더보기 (주거 지원 안내)'))
   assert.ok(model.actions.some(action => action.label === '안내 그림 보기'))
-  assert.ok(model.actions.some(action => action.label === '로그인'))
-  assert.ok(model.actions.some(action => action.label === '이름으로 찾는 도움말'))
+  assert.ok(model.nav.some(action => action.label === '로그인'))
+  assert.ok(!model.actions.some(action => action.label === '이름으로 찾는 도움말'))
   assert.deepEqual(model.blocks.find(block => block.type === 'list').items,
     ['신분 확인 서류', '신청서 한 부', '주소 확인 서류'])
   assert.equal(model.blocks.filter(block => block.type === 'table').length, 1)
@@ -364,6 +414,8 @@ test('1차 2: 본문 제한을 채운 뒤 등장하는 대화상자의 글과 �
 
 test('1차 3: 복제 슬라이드와 같은 이름·주소 링크를 빼되 다른 캐러셀과 주소는 유지한다', async t => {
   const doc = await fixture(t, 'carousels')
+  // 중복 제거를 검사하는 이름은 5차의 도움말 도구 필터와 구분한다.
+  doc.getElementById('different-name').textContent = '이사 안내'
   const model = await collect(doc)
   assert.doesNotMatch(JSON.stringify(model), /제외/)
   assert.equal(model.blocks.filter(block => block.text?.startsWith('전입과')).length, 1)
@@ -387,12 +439,12 @@ test('1차 4: 제목이 없거나 같아도 감싼 영역과 순번으로 버튼
   const doc = await fixture(t, 'repeated-labels')
   const model = await collect(doc)
   const labels = model.actions.map(action => action.label)
-  assert.deepEqual(labels.slice(0, 10), [
+  assert.deepEqual(labels.slice(0, 7), [
     'LIVE (지역 방송)', 'LIVE (문화 방송)',
-    '이전페이지 보기', '이전페이지 보기 (2번째)', '이전페이지 보기 (3번째)',
     '더보기 (주민 모임)', '더보기 (문화 행사)',
     '진행 (같은 영역)', '진행 (같은 영역) (2번째)', '진행 (같은 영역) (3번째)',
   ])
+  assert.ok(labels.every(label => !label.startsWith('이전페이지 보기')))
   assert.equal(new Set(labels).size, labels.length)
   assert.ok(labels.every(label => label.length <= 80))
   assert.doesNotMatch(JSON.stringify(model), /abc@example|010-1234/)
@@ -474,6 +526,149 @@ test('1차 7: 일반적인 제목에 사이트 이름·첫 본문 제목·로고
   assert.equal((await collect(doc)).title, '가상 생활포털')
   doc.querySelector('img').setAttribute('alt', 'abc@example.com')
   assert.doesNotMatch((await collect(doc)).title, /abc@example/)
+})
+
+test('2차 1: 팝업, 첫 검색, 묶음 구역 순서로 배열 자체를 정렬하고 재수집한다', async t => {
+  const doc = await loadFixture(t, 'easy-order')
+  const { model, meta } = await collectPage({ doc })
+  const expected = ['dialog-link', 'dialog-close', 'header-submit',
+    'outer-first', 'outer-last', 'inner', 'search-button', 'last'].map(id => doc.getElementById(id).dataset.smId)
+  assert.deepEqual(model.actions.map(action => action.id), expected)
+  assert.deepEqual(model.actions.map(action => action.no), [1, 2, 3, 4, 5, 6, 7, 8])
+  assert.deepEqual(validatePageModel(model), { ok: true, errors: [] })
+  assert.equal(meta.searchInputId, doc.getElementById('header-search').dataset.smId)
+  assert.deepEqual(await collectPage({ doc, now: () => new Date(model.captured_at) }), { model, meta })
+})
+
+test('5차 반영: 탐색 메뉴는 남기고 펼침·화면 도구는 숨긴다', async t => {
+  const doc = await loadFixture(t, 'easy-order')
+  const { model, meta } = await collectPage({ doc })
+  assert.deepEqual(model.nav.map(item => item.label), [
+    '연습장 처음', '머리말 링크', '머리말 도구',
+    '전체 메뉴', '이동 메뉴', '이동 도구', '본문 바로가기', '주요 내용',
+    '꼬리말 링크', '꼬리말 도구', '정보 링크', '정보 도구',
+  ])
+  assert.equal(meta.hidden.controls, 4)
+  const navIds = new Set(model.nav.map(item => item.id))
+  assert.ok(model.actions.every(action => !navIds.has(action.id)))
+  assert.ok(model.actions.some(action => action.id === doc.getElementById('dialog-link').dataset.smId))
+  const menu = doc.querySelector('main button[aria-expanded]')
+  menu.outerHTML = '<input id="input-menu" type="button" aria-expanded="false" value="입력형 메뉴">'
+  const updated = await collectPage({ doc })
+  assert.equal(doc.getElementById('input-menu').hasAttribute('data-sm-id'), false)
+  assert.equal(updated.meta.hidden.controls, 4)
+})
+
+test('2차 3: 여러 구역이 각각 9개를 넘더라도 수집 결과에는 모두 남긴다', async t => {
+  const doc = await loadFixture(t, 'easy-groups')
+  const { model, meta } = await collectPage({ doc })
+  assert.deepEqual(meta.sections.slice(0, 2).map(section => section.actionIds.length), [11, 10])
+  // 광고 하나와 5차에서 숨기는 도움말 하나를 제외한다.
+  assert.equal(model.actions.length, doc.querySelectorAll('main button, main a, div[role="tab"]').length - 2)
+  assert.equal(meta.hidden.controls, 1)
+  assert.deepEqual(new Set(meta.sections.flatMap(section => section.actionIds)),
+    new Set(model.actions.map(action => action.id)))
+  assert.equal(meta.hidden.ads, 1)
+})
+
+test('2차 4: 가장 가까운 상자로 묶고 자기 제목, 접근성 이름, 종류로 이름을 정한다', async t => {
+  const doc = await loadFixture(t, 'easy-groups')
+  const { model, meta } = await collectPage({ doc })
+  assert.deepEqual(meta.sections.map(section => section.title), [
+    '방문 서비스', '상담 서비스', '분류', '기사', '바로 가기', '같은 이름',
+    '상자 제목', '상자 이름', '직접 붙인 제목', '기사', '짧은 링크와 긴 링크가 반반', '긴 버튼',
+  ])
+  assert.equal(meta.sections[5].actionIds.length, 2)
+  assert.doesNotMatch(JSON.stringify({ model, meta }), /오늘 날씨|자주 쓰는 서비스|가상 광고/)
+})
+
+test('2차 5: 긴 링크가 과반인 구역만 기사로 표시하고 긴 버튼과 반반인 구역은 제외한다', async t => {
+  const doc = await loadFixture(t, 'easy-groups')
+  const { meta } = await collectPage({ doc })
+  assert.deepEqual(meta.sections.filter(section => section.kind === 'articles').map(section => section.actionIds.length), [7, 1])
+  assert.ok(meta.sections.slice(-2).every(section => section.kind === 'buttons'))
+  const storyLinks = doc.querySelectorAll('#stories a')
+  storyLinks[0].textContent = '가'.repeat(19)
+  storyLinks[1].textContent = '나'.repeat(19)
+  storyLinks[2].textContent = '다'.repeat(19)
+  let collected = await collectPage({ doc })
+  assert.equal(collected.meta.sections[3].kind, 'buttons')
+  storyLinks[2].textContent = '다'.repeat(20)
+  collected = await collectPage({ doc })
+  assert.equal(collected.meta.sections[3].kind, 'articles')
+})
+
+test('2차 6: 요약 후보는 본문 안의 30자 이상 문단이며 머리말·꼬리말을 제외한다', async t => {
+  const doc = await loadFixture(t, 'easy-summary')
+  const { model, meta } = await collectPage({ doc })
+  const candidates = model.blocks.filter(block => meta.summary.blockIds.includes(block.id))
+  assert.deepEqual(candidates.map(block => block.id), [
+    doc.querySelector('main h1').dataset.smId, doc.getElementById('summary-body').dataset.smId,
+  ])
+  doc.getElementById('summary-body').remove()
+  const empty = await collectPage({ doc })
+  assert.ok(empty.meta.summary.blockIds.every(id => empty.model.blocks.find(block => block.id === id).type === 'heading'))
+  const boundary = doc.getElementById('summary-boundary')
+  boundary.textContent += '나'
+  assert.equal(Array.from(boundary.textContent).length, 30)
+  const exact = await collectPage({ doc })
+  assert.ok(exact.meta.summary.blockIds.includes(boundary.dataset.smId))
+})
+
+test('2차 7: 팝업별 같은 이름과 닫기를 제거하고 꼬리 없이 원래 이름을 유지한다', async t => {
+  const doc = await loadFixture(t, 'easy-dialogs')
+  const { model, meta } = await collectPage({ doc })
+  assert.deepEqual(model.actions.filter(action => meta.dialog.actionIds.includes(action.id)).map(action => action.label), [
+    '다른 이용 방법', '이용 시간 확인', '닫기', '확인', '다른 이용 방법', '닫기',
+  ])
+  for (const id of ['duplicate', 'different-address', 'text-close', 'same-button-two', 'same-name-link']) {
+    assert.equal(doc.getElementById(id).hasAttribute('data-sm-id'), false)
+  }
+  for (const id of ['alternate', 'different-name', 'second-link', 'second-close', 'body-link']) {
+    assert.ok(model.actions.some(action => action.id === doc.getElementById(id).dataset.smId))
+  }
+  doc.getElementById('alternate').hidden = true
+  const updated = await collectPage({ doc })
+  assert.ok(updated.model.actions.some(action => action.id === doc.getElementById('duplicate').dataset.smId))
+  assert.equal(doc.getElementById('alternate').hasAttribute('data-sm-id'), false)
+  const close = doc.getElementById('icon-close')
+  close.textContent = ''
+  close.removeAttribute('aria-label')
+  close.setAttribute('data-dismiss', 'modal')
+  const unnamed = await collectPage({ doc })
+  assert.equal(unnamed.model.actions.find(action => action.id === close.dataset.smId).label, '닫기')
+  assert.equal(doc.getElementById('text-close').hasAttribute('data-sm-id'), false)
+})
+
+test('2차 8: 목록 항목의 아래 문단까지 보이는 글자를 한 줄로 이어 120자만 수집한다', async t => {
+  const doc = await loadFixture(t, 'easy-dialogs')
+  Object.defineProperty(doc.querySelector('input'), 'value', { get() { assert.fail('입력값 접근 금지') } })
+  const { model } = await collectPage({ doc })
+  const list = model.blocks.find(block => block.type === 'list')
+  assert.deepEqual(list.items.slice(0, 2), [
+    '작업 일정: 수요일 저녁부터 목요일 아침까지',
+    '점검 사유: 안내 장비를 교체하고 안전 상태를 확인합니다.',
+  ])
+  assert.equal(Array.from(list.items[2]).length, 120)
+  assert.ok(list.items.every(item => !/\n|\s{2}/.test(item)))
+  assert.doesNotMatch(JSON.stringify(model), /숨은 글자|읽으면 안 되는 값|보조 장식/)
+})
+
+test('2차 9: 사이트 색 추출과 대비 보정을 유지하며 호스트와 제목에 따라 분기하지 않는다', async t => {
+  const doc = await loadFixture(t, 'easy-colors')
+  const first = await collectPage({ doc })
+  assert.equal(first.meta.siteColor, pickSiteColor(doc))
+  assert.notEqual(first.meta.siteColor, '#ebc934')
+  assert.ok(contrastRatio(first.meta.siteColor, '#ffffff') >= 4.5)
+  const otherDoc = await loadFixture(t, 'easy-colors', 'https://another.test/different')
+  const other = await collectPage({ doc: otherDoc })
+  assert.equal(other.meta.siteColor, first.meta.siteColor)
+  assert.deepEqual(other.meta.sections, first.meta.sections)
+  doc.defaultView.history.replaceState({}, '', '/another')
+  doc.title = '이름을 바꾼 가상 사이트'
+  assert.equal((await collectPage({ doc })).meta.siteColor, first.meta.siteColor)
+  doc.querySelector('meta[name="theme-color"]').remove()
+  assert.equal((await collectPage({ doc })).meta.siteColor, '#245688')
 })
 
 test('변경 감시는 디바운스하고 자체 화면·속성을 무시하며 종료 시 복구한다', async t => {

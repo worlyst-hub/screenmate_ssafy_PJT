@@ -1,4 +1,4 @@
-export const actionSelector = 'a[href], button, [role="button"], [role="link"], input[type="button"], input[type="submit"], input[type="reset"], summary'
+export const actionSelector = 'a[href], button, [role="button"], [role="link"], [role="tab"], input[type="button"], input[type="submit"], input[type="reset"], summary'
 
 export function classify(el) {
   if (el.matches(actionSelector)) return 'action'

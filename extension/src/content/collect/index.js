@@ -1,13 +1,43 @@
 import { validatePageModel } from '../../shared/schema.js'
 import { findMainRoot } from './root.js'
 import { isVisible as defaultIsVisible } from './visible.js'
-import { isNoise } from './noise.js'
+import { isNoise, isAdvertisement } from './noise.js'
+import { pickSiteColor, pickSitePalette } from './color.js'
+import { actionIcon, shortcutElements } from './icons.js'
+import { collectInfo } from './info.js'
 import { getLabel, normalizeText, readVisibleText } from './label.js'
 import { actionSelector, classify } from './classify.js'
 import { tagElement } from './tag.js'
 import { maskText } from './mask.js'
+import { groupActions } from './sections.js'
+import { isCarouselControl } from './carousel.js'
+import { groupSections, sectionActionLimit } from '../view/easyView.js'
 
 const cleanText = text => maskText(normalizeText(text)).slice(0, 1000)
+const navigationSelector = 'header, footer, nav, [role="banner"], [role="contentinfo"], [role="navigation"]'
+
+function isNavigation(el, label) {
+  if (el.closest(navigationSelector)) return true
+  if (el.matches('button, [role="button"], input[type="button"], input[type="submit"], input[type="reset"], summary')
+    && (el.hasAttribute('aria-haspopup') || el.hasAttribute('aria-expanded'))) return true
+  return el.matches('a[href], [role="link"]')
+    && (/^(?:본문|(?:주\s*)?콘텐츠|메뉴).*?(?:바로\s*가기|건너뛰기)$|^skip\s+(?:to|navigation)/i.test(label)
+      || /(?:^|\s)skip(?:-link|_link)?(?:\s|$)/i.test(el.className))
+}
+
+function isCloseAction(el, label) {
+  const names = [label, el.getAttribute('aria-label'), el.getAttribute('title')]
+  return names.some(name => /닫기$|^(?:close|dismiss)(?:\s|$)|^[×✕✖x]$/i.test(name ?? ''))
+    || el.matches('[data-dismiss="modal"], [data-bs-dismiss="modal"]')
+}
+
+function isScreenControl(el, label, options) {
+  return ['aria-expanded', 'aria-haspopup', 'aria-pressed'].some(name => el.hasAttribute(name))
+    || /(?:펼치기|접기|열기|더보기\s*닫기|설정|편집|새로고침|재생|일시\s*정지|정지|(?:이전|다음)(?:\s*(?:페이지|목록|슬라이드))?|도움말(?:\s*보기)?)$/.test(label)
+    || /(?:글자\s*크기|화면\s*크기|다크\s*모드|언어\s*선택)$/.test(label)
+    || /layer|toggle|setting|fold/i.test(`${el.id} ${el.getAttribute('class') ?? ''}`)
+    || isCarouselControl(el, label, options)
+}
 
 function blockText(block) {
   if (block.type === 'list') return block.items.join('\n')
@@ -24,6 +54,33 @@ function hasOwnContent(el, options) {
     if (hasOwnContent(child, options)) return true
   }
   return false
+}
+
+function listItemText(item, options) {
+  const read = node => cleanText(readVisibleText(node, options))
+  const text = read(item)
+  const title = Array.from(item.children).find(child => options.isVisible(child)
+    && !isNoise(child))
+  const heading = title ? read(title) : ''
+  const description = title?.nextElementSibling
+  if (title?.matches('strong, b, h2, h3, h4, h5, h6, dt, span')
+    && description?.matches('p, div, dd, span') && options.isVisible(description)
+    && !isNoise(description) && read(description) && heading && text.startsWith(heading)) {
+    return `${heading}: ${text.slice(heading.length).trim()}`
+  }
+  // 제목만 든 항목 바로 뒤에 설명을 따로 배치한 목록도 읽는다.
+  const sibling = item.nextElementSibling
+  // 제목 상자 하나만 든 항목(<li><div class="tit">제목</div></li>)도 제목만 있는 항목으로 본다.
+  const shownChildren = Array.from(item.children)
+    .filter(child => options.isVisible(child) && !isNoise(child))
+  const titleOnly = !item.querySelector('p, dd, ul, ol, table')
+    && shownChildren.length <= 1
+    && (!shownChildren.length || read(shownChildren[0]) === text)
+  if (text && titleOnly && sibling?.matches('p, div, dd, span')
+    && options.isVisible(sibling) && !isNoise(sibling) && read(sibling)) {
+    return `${text}: ${read(sibling)}`
+  }
+  return text
 }
 
 function makeBlock(el, type, options) {
@@ -46,7 +103,8 @@ function makeBlock(el, type, options) {
       return links.length === 1 && read(item) === read(links[0])
     })
     if (!items.length || linksOnly.length / items.length >= 0.6) return null
-    const texts = items.slice(0, 20).map(read).filter(Boolean)
+    const texts = items.slice(0, 20)
+      .map(item => Array.from(listItemText(item, options)).slice(0, 120).join('')).filter(Boolean)
     return texts.length ? { type, items: texts } : null
   }
 
@@ -95,6 +153,7 @@ function describeInput(el, options) {
 }
 
 function isDialog(el) {
+  if (el.matches('dialog[open]')) return true
   if (el.matches('[role="dialog"], [role="alertdialog"], [aria-modal="true"]')) return true
   if (!el.matches('div, section, aside, article')) return false
   const win = el.ownerDocument.defaultView
@@ -216,7 +275,7 @@ function pageTitle(doc, firstHeading, options) {
   return maskText(`${identity} ${title}`)
 }
 
-export async function collectPageModel({
+export async function collectPage({
   doc = document,
   isVisible = defaultIsVisible,
   now = () => new Date(),
@@ -226,10 +285,14 @@ export async function collectPageModel({
   // 한 번 수집하는 동안만 계산 결과를 재사용한다.
   const visibility = new WeakMap()
   const duplicateSlides = new Set()
+  const advertisements = new Set()
   const visible = el => {
     if (!visibility.has(el)) {
       const parentVisible = !el.parentElement || visible(el.parentElement)
-      visibility.set(el, parentVisible && !duplicateSlides.has(el) && !isNoise(el) && isVisible(el))
+      const shown = parentVisible && !duplicateSlides.has(el) && isVisible(el)
+      const noisy = shown && isNoise(el)
+      if (noisy && isAdvertisement(el)) advertisements.add(el)
+      visibility.set(el, shown && !noisy)
     }
     return visibility.get(el)
   }
@@ -245,34 +308,55 @@ export async function collectPageModel({
   const inputCandidates = []
   const navCandidates = []
   const blockParents = new Set()
-  const dialogElements = new WeakSet()
+  const dialogElements = new WeakMap()
   const seenLinks = new Map()
+  const closedDialogs = new WeakSet()
+  const dialogNames = new WeakMap()
   const blockCounts = { dialog: 0, main: 0 }
   let precedingHeading = ''
+  let dialogHeading = ''
   let firstHeading = ''
 
   if (visible(doc.body) && !isNoise(doc.body)) {
     for (let el = walker.nextNode(); el; el = walker.nextNode()) {
-      const dialog = dialogElements.has(el.parentElement) || isDialog(el)
-      if (dialog) dialogElements.add(el)
+      const dialogRoot = dialogElements.get(el.parentElement) ?? (isDialog(el) ? el : null)
+      const dialog = Boolean(dialogRoot)
+      if (dialog) dialogElements.set(el, dialogRoot)
       const type = classify(el)
       if (type === 'heading') {
-        precedingHeading = cleanText(readVisibleText(el, options)).slice(0, 80)
+        const heading = cleanText(readVisibleText(el, options)).slice(0, 80)
+        if (dialog) dialogHeading = heading
+        else precedingHeading = heading
         if (!dialog && !firstHeading && el.tagName === 'H1') firstHeading = precedingHeading
       }
       if (type === 'action') {
         if (el.matches(':disabled') || el.hasAttribute('disabled')
           || el.closest('[aria-disabled="true"]')) continue
-        const label = maskText(getLabel(el, options))
+        let label = maskText(getLabel(el, options))
         const kind = el.tagName === 'A' || el.getAttribute('role') === 'link' ? 'link' : 'button'
+        const navigation = !dialog && isNavigation(el, label)
+        if (dialog && isCloseAction(el, label)) {
+          if (closedDialogs.has(dialogRoot)) continue
+          closedDialogs.add(dialogRoot)
+          if (!label || /^[×✕✖x]$/i.test(label)) label = '닫기'
+        }
+        if (dialog && label) {
+          if (!dialogNames.has(dialogRoot)) dialogNames.set(dialogRoot, new Set())
+          const names = dialogNames.get(dialogRoot)
+          if (names.has(label)) continue
+          names.add(label)
+        }
         if (kind === 'link' && el.hasAttribute('href')) {
           const href = el.href ?? el.getAttribute('href')
-          if (!seenLinks.has(label)) seenLinks.set(label, new Set())
-          if (seenLinks.get(label).has(href)) continue
-          seenLinks.get(label).add(href)
+          const scope = dialogRoot ?? (navigation ? 'nav' : 'body')
+          if (!seenLinks.has(scope)) seenLinks.set(scope, new Map())
+          const links = seenLinks.get(scope)
+          if (!links.has(label)) links.set(label, new Set())
+          if (links.get(label).has(href)) continue
+          links.get(label).add(href)
         }
-        const candidate = { el, label, kind, heading: precedingHeading, dialog }
-        if (!dialog && kind === 'link' && el.closest('nav, header, [role="navigation"]')) {
+        const candidate = { el, label, kind, heading: dialog ? dialogHeading : precedingHeading, dialog }
+        if (navigation) {
           navCandidates.push(candidate)
         } else {
           actionCandidates.push(candidate)
@@ -306,26 +390,69 @@ export async function collectPageModel({
 
   // 이름 없는 검색 버튼도 연결한 뒤, 대화상자와 검색 버튼을 우선 확보한다.
   const submitButtons = new Map()
-  for (const input of inputCandidates.filter(input => input.kind === 'search')) {
-    const submit = findSearchButton(input.el, actionCandidates)
+  const allCandidates = [...actionCandidates, ...navCandidates]
+  for (const input of inputCandidates.filter(input => input.kind === 'search' && !input.sensitive)) {
+    const inputDialog = dialogElements.get(input.el)
+    const submit = findSearchButton(input.el, allCandidates.filter(candidate =>
+      dialogElements.get(candidate.el) === inputDialog))
     if (submit) {
       if (!submit.label) submit.label = '검색'
       submitButtons.set(input.el, submit.el)
     }
   }
   const required = new Set(submitButtons.values())
+  const controls = new Set(allCandidates.filter(candidate => !candidate.dialog
+    && !required.has(candidate.el) && !/(?:로그인|회원가입|log\s*in|sign\s*(?:in|up))$/i.test(candidate.label)
+    && !/^(?:검색|search)$/i.test(candidate.label)
+    && isScreenControl(candidate.el, candidate.label, options)).map(candidate => candidate.el))
+  const iconElements = new Map(allCandidates.flatMap(candidate => {
+    const icon = actionIcon(candidate.el, options)
+    return icon ? [[candidate.el, icon]] : []
+  }))
+  const shortcuts = shortcutElements(allCandidates.filter(candidate => !controls.has(candidate.el)), iconElements)
+  // 검색 연결을 먼저 확정한 뒤 메뉴와 넘겨 보기 조작을 분류한다.
+  for (const candidate of navCandidates) {
+    if (required.has(candidate.el) || shortcuts.has(candidate.el)) actionCandidates.push(candidate)
+  }
+  const eligible = actionCandidates.filter(candidate => !controls.has(candidate.el))
   const priority = candidate => {
     if (candidate.dialog) return 0
-    if (required.has(candidate.el)) return 1
+    // 아이콘 줄(바로 가기)은 머리말에 있어도 본문 버튼 50개 제한에 밀리지 않게 한다.
+    // 계정 버튼(이름이 로그인·회원가입으로 끝남)도 본문 50개 제한에 밀리지 않게 한다.
+    if (required.has(candidate.el) || shortcuts.has(candidate.el)
+      || /(?:로그인|회원가입|log\s*in|sign\s*(?:in|up))$/i.test(candidate.label)) return 1
     return main?.contains(candidate.el) ? 2 : 3
   }
-  const prioritized = actionCandidates.filter(candidate => candidate.label)
+  const prioritized = eligible.filter(candidate => candidate.label)
     .sort((a, b) => priority(a) - priority(b))
   const selected = new Set(prioritized.slice(0, 50).map(candidate => candidate.el))
-  const chosen = actionCandidates.filter(candidate => selected.has(candidate.el))
-    .sort((a, b) => Number(b.dialog) - Number(a.dialog))
-  const actionLabels = distinguishLabels(chosen, options)
-  const chosenNav = navCandidates.filter(candidate => candidate.label).slice(0, 30)
+  const selectedCandidates = eligible.filter(candidate => selected.has(candidate.el))
+  const firstSearch = inputCandidates.find(input => input.kind === 'search' && !input.sensitive)
+  const searchElement = firstSearch && submitButtons.get(firstSearch.el)
+  const searchCandidate = selectedCandidates.find(candidate => candidate.el === searchElement)
+  const sectionGroups = groupActions(selectedCandidates.filter(candidate =>
+    !candidate.dialog && candidate !== searchCandidate), options)
+  const displaySections = groupSections(sectionGroups.map(group => ({
+    title: group.title, kind: group.kind, actions: group.candidates,
+  })))
+  const candidatesByElement = new Map(selectedCandidates.map(candidate => [candidate.el, candidate]))
+  const visibleCandidates = displaySections.flatMap(section =>
+    section.actions.slice(0, sectionActionLimit(section)))
+  const foldedCandidates = displaySections.flatMap(section =>
+    section.actions.slice(sectionActionLimit(section)))
+  // 배열 자체를 화면 순서로 정렬해야 음성 번호와 no === i + 1 계약이 함께 유지된다.
+  const chosen = [
+    ...selectedCandidates.filter(candidate => candidate.dialog && candidate !== searchCandidate),
+    ...(searchCandidate ? [searchCandidate] : []),
+    ...[...visibleCandidates, ...foldedCandidates].map(candidate => candidatesByElement.get(candidate.el)),
+  ]
+  const bodyCandidates = chosen.filter(candidate => !candidate.dialog)
+  const bodyLabels = distinguishLabels(bodyCandidates, options)
+  const labelsByElement = new Map(bodyCandidates.map((candidate, index) => [candidate.el, bodyLabels[index]]))
+  const actionLabels = chosen.map(candidate => candidate.dialog
+    ? candidate.label : labelsByElement.get(candidate.el))
+  const chosenNav = navCandidates.filter(candidate => candidate.label && !required.has(candidate.el)
+    && !shortcuts.has(candidate.el) && !controls.has(candidate.el)).slice(0, 30)
   const navLabels = distinguishLabels(chosenNav, options)
   const chosenBlocks = blocks.sort((a, b) => Number(b.dialog) - Number(a.dialog)).slice(0, 200)
 
@@ -373,5 +500,68 @@ export async function collectPageModel({
   const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(content))
   model.content_hash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
   if (!validatePageModel(model).ok) throw new Error('페이지 수집 결과 형식이 올바르지 않습니다')
-  return model
+  const sectionContainer = group => {
+    for (let box = group.box; box && box !== doc.body; box = box.parentElement) {
+      if (box.matches('section, article, [role="region"]') && box.querySelector('[role="tablist"]')) return box
+    }
+    return group.box
+  }
+  const sections = sectionGroups.map(group => ({
+    title: group.title,
+    topic: group.topic,
+    kind: group.kind,
+    tabIds: group.candidates.filter(candidate => candidate.el.matches('[role="tab"]')
+      || candidate.el.closest('[role="tablist"]') || group.title === '분류')
+      .map(candidate => candidate.el.getAttribute('data-sm-id')),
+    parentTitle: regionLabel(group.box, options),
+    actionGroups: [...group.candidates.reduce((groups, candidate) => {
+      const box = candidate.el.closest('section, article, ul, ol, [role="region"], [role="tablist"]') ?? group.box
+      if (!groups.has(box)) groups.set(box, [])
+      groups.get(box).push(candidate.el.getAttribute('data-sm-id'))
+      return groups
+    }, new Map()).values()],
+    displayTitle: !group.topicSplit && sectionContainer(group) !== group.box
+      ? maskText(sectionContainer(group).getAttribute('aria-label') || (sectionContainer(group).querySelector('h2, h3, h4')
+        ? readVisibleText(sectionContainer(group).querySelector('h2, h3, h4'), options) : '')) : '',
+    actionIds: group.candidates.map(candidate => candidate.el.getAttribute('data-sm-id')),
+  }))
+  return {
+    model,
+    meta: {
+      siteColor: pickSiteColor(doc),
+      palette: pickSitePalette(doc),
+      icons: Object.fromEntries([...chosen, ...chosenNav].filter(item => iconElements.has(item.el))
+        .map(item => [item.el.getAttribute('data-sm-id'), iconElements.get(item.el)])),
+      shortcuts: chosen.filter(item => shortcuts.has(item.el)).map(item => item.el.getAttribute('data-sm-id')),
+      accounts: [...chosen, ...chosenNav].filter(item => !item.dialog && /(?:로그인|회원가입|log\s*in|sign\s*(?:in|up))$/i.test(item.label))
+        .map(item => item.el.getAttribute('data-sm-id')),
+      selectedTabs: chosen.filter(item => item.el.getAttribute('aria-selected') === 'true')
+        .map(item => item.el.getAttribute('data-sm-id')),
+      labels: Object.fromEntries(chosen.filter(item => item.kind === 'link').map(item =>
+        [item.el.getAttribute('data-sm-id'), maskText(readVisibleText(item.el, options)
+          || item.el.getAttribute('aria-label') || item.el.getAttribute('title') || item.label)])),
+      info: collectInfo(doc, options, inputCandidates.filter(item => item.sensitive).map(item => item.el),
+        sectionGroups.map(group => ({ box: sectionContainer(group), key: group.candidates[0]?.el.getAttribute('data-sm-id') || group.title }))),
+      dialog: {
+        blockIds: chosenBlocks.flatMap((item, index) => item.dialog ? [model.blocks[index].id] : []),
+        actionIds: chosen.flatMap((item, index) => item.dialog && item !== searchCandidate
+          ? [model.actions[index].id] : []),
+      },
+      sections,
+      searchInputId: firstSearch?.el.getAttribute('data-sm-id') ?? null,
+      summary: {
+        blockIds: chosenBlocks.flatMap((item, index) => !item.dialog
+          && main?.contains(item.el) && !item.el.closest(navigationSelector)
+          && (item.block.type === 'heading'
+            || (item.block.type === 'paragraph' && Array.from(item.block.text).length >= 30))
+          ? [model.blocks[index].id] : []),
+      },
+      hidden: { ads: advertisements.size, controls: controls.size },
+      host: doc.location.hostname,
+    },
+  }
+}
+
+export async function collectPageModel(options) {
+  return (await collectPage(options)).model
 }

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"><title>가상 머리말 검색 연습</title></head>
+<body>
+  <header>
+    <button>화면 설정</button>
+    <form id="search-form">
+      <input id="hidden-search" type="search" hidden aria-label="숨은 검색">
+      <input id="secret-search" type="search" autocomplete="cc-number" aria-label="카드 검색">
+      <label for="header-search">자료 검색</label>
+      <input id="header-search" type="search">
+    </form>
+    <button id="header-submit" form="search-form" type="submit" aria-expanded="false">검색</button>
+  </header>
+  <main>
+    <section><h2>주민 안내</h2><button id="body-action">방문 준비</button></section>
+    <form><input type="search" aria-label="두 번째 검색"><button>다시 검색</button></form>
+  </main>
+  <aside role="dialog"><h2>가상 알림</h2><button id="popup-close">닫기</button></aside>
+</body>
+</html>

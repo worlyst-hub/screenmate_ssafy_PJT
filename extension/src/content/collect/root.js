@@ -1,10 +1,17 @@
 import { isNoise } from './noise.js'
 import { readVisibleText } from './label.js'
 
+const outsideMain = [
+  'header', 'footer', 'nav', '[role="banner"]', '[role="contentinfo"]',
+  '[role="navigation"]', '[role="dialog"]', '[role="alertdialog"]',
+  '[aria-modal="true"]', 'dialog',
+].join(', ')
+
 export function findMainRoot(doc, isVisible) {
   const usable = el => {
     for (let current = el; current; current = current.parentElement) {
-      if (isNoise(current) || !isVisible(current)) return false
+      if (isNoise(current) || !isVisible(current)
+        || current.matches(outsideMain)) return false
     }
     return true
   }

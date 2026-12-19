@@ -30,15 +30,10 @@ function isSmallBox(el) {
   return length < 300
 }
 
-export function isNoise(el) {
-  if (excludedTags.has(el.tagName) || el.id === 'screenmate-root') {
-    return true
-  }
-
+export function isAdvertisement(el) {
   const name = `${el.id} ${el.getAttribute('class') ?? ''}`
-  if (noiseName.test(name)) return true
-  if (el.matches('.swiper-slide-duplicate, .slick-cloned')) return true
-  if (isAdMarker(el)) return true
+  if (/(?:^|[\s_-])(?:cookie|consent|gdpr)/i.test(name) || isAdMarker(el)) return false
+  if (/(?:^|[\s_-])(?:ads?(?:[\s_-]|$)|advert|banner|sponsor)|광고/i.test(name)) return true
 
   // 큰 영역은 보존하고, 표시 바로 다음의 작은 광고 칸만 제외한다.
   if (isAdMarker(el.previousElementSibling)
@@ -48,4 +43,13 @@ export function isNoise(el) {
 
   if (!el.matches('div, aside, section, ins')) return false
   return Array.from(el.children).some(isAdMarker) && isSmallBox(el)
+}
+
+export function isNoise(el) {
+  if (excludedTags.has(el.tagName) || el.id === 'screenmate-root') return true
+  const name = `${el.id} ${el.getAttribute('class') ?? ''}`
+  return noiseName.test(name)
+    || el.matches('.swiper-slide-duplicate, .slick-cloned')
+    || isAdMarker(el)
+    || isAdvertisement(el)
 }

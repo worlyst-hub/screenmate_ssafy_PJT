@@ -1,34 +1,91 @@
-<template>
-  <h1>ScreenMate 수집 결과</h1>
-  <section aria-live="polite" aria-label="페이지 수집 결과">
-    <p v-if="pageModel === undefined">페이지를 읽고 있어요</p>
-    <p v-else-if="pageModel === null">이 페이지는 아직 읽지 못했어요</p>
-    <template v-else>
-      <h2>{{ pageModel.title || '제목 없는 페이지' }}</h2>
-      <p>
-        글 블록 {{ pageModel.blocks.length }}개 ·
-        버튼 {{ pageModel.actions.length }}개 ·
-        입력칸 {{ pageModel.inputs.length }}개 ·
-        메뉴 {{ pageModel.nav.length }}개
-      </p>
-      <h2>버튼 목록 (앞 10개)</h2>
-      <p>아직 이 목록에서 버튼을 누를 수는 없어요.</p>
-      <ul v-if="pageModel.actions.length" aria-label="수집한 버튼 이름">
-        <li v-for="action in pageModel.actions.slice(0, 10)" :key="action.id">
-          {{ action.no }} · {{ action.label }}
-        </li>
-      </ul>
-      <p v-else>수집한 버튼이 없어요.</p>
-    </template>
-  </section>
-  <button type="button" aria-label="1번 ScreenMate 쉬운 화면 끄기" @click="onClose">
-    1 · ✕ 끄기
-  </button>
-</template>
-
 <script setup>
-defineProps({
-  pageModel: { type: Object, default: undefined },
+import { computed, ref, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { buildEasyView } from '../view/easyView.js'
+import { contrastRatio, readableColor } from '../collect/color.js'
+import TopBar from './TopBar.vue'
+import HomeScreen from './HomeScreen.vue'
+import DetailScreen from './DetailScreen.vue'
+
+const props = defineProps({
+  model: { type: Object, default: undefined },
+  meta: { type: Object, default: undefined },
   onClose: { type: Function, required: true },
+  runCommand: { type: Function, required: true },
 })
+const root = ref(null)
+const scale = ref(1)
+const width = ref(1280)
+const screen = ref('home')
+const expanded = ref({})
+const positions = new Map()
+let observer
+const size = computed(() => width.value / scale.value >= 1000 ? 'wide' : width.value / scale.value >= 650 ? 'mid' : 'narrow')
+const view = computed(() => props.model && props.meta
+  ? buildEasyView(props.model, props.meta, { screen: screen.value, expanded: expanded.value }) : null)
+const theme = computed(() => {
+  const palette = props.meta?.palette ?? { page: '#f7f7f8', card: '#ffffff', ink: '#2c2e33', accent: props.meta?.siteColor ?? '#17337a', accent2: '#17337a' }
+  const ink = readableColor(palette.ink, [palette.page, palette.card, '#ffffff'])
+  return {
+    '--sm-scale': scale.value, '--sm-page': palette.page, '--sm-card': palette.card,
+    '--sm-ink': ink, '--sm-accent': palette.accent, '--sm-link': palette.accent2,
+    '--sm-accent-text': contrastRatio(palette.accent, ink) >= contrastRatio(palette.accent, '#ffffff') ? ink : '#ffffff',
+    '--sm-accent-soft': `color-mix(in srgb, ${palette.accent} 16%, ${palette.card})`,
+  }
+})
+const address = computed(() => props.meta?.pageUrl ?? props.model?.url)
+watch(address, (value, previous) => {
+  if (value === previous) return
+  screen.value = 'home'
+  expanded.value = {}
+  positions.clear()
+})
+watch(view, value => {
+  if (value?.screen === 'home' && screen.value !== 'home') screen.value = 'home'
+})
+watch(size, value => {
+  const overlay = root.value?.closest('.sm-overlay')
+  if (overlay) overlay.dataset.size = value
+}, { flush: 'post' })
+onMounted(() => {
+  const overlay = root.value.closest('.sm-overlay')
+  if (overlay) overlay.dataset.size = size.value
+  if (typeof ResizeObserver !== 'undefined') {
+    observer = new ResizeObserver(entries => {
+      width.value = entries[0].borderBoxSize?.[0]?.inlineSize || entries[0].contentRect.width
+    })
+    observer.observe(overlay ?? root.value)
+  }
+})
+onBeforeUnmount(() => observer?.disconnect())
+async function select(key) {
+  const container = root.value.closest('.sm-overlay') ?? root.value
+  const currentKey = typeof screen.value === 'object' ? screen.value.section : 'home'
+  const active = root.value.getRootNode().activeElement
+  positions.set(currentKey, { top: container.scrollTop, label: active?.getAttribute('aria-label') })
+  screen.value = key === 'home' ? 'home' : { section: key }
+  await nextTick()
+  const saved = positions.get(key)
+  const focus = saved?.label ? [...root.value.querySelectorAll('[aria-label]')].find(el => el.getAttribute('aria-label') === saved.label)
+    : root.value.querySelector('.sm-detail-heading h2')
+  focus?.focus({ preventScroll: true })
+  container.scrollTop = saved?.top ?? 0
+}
+function changeScale(direction) {
+  scale.value = Math.min(2, Math.max(1, Math.round((scale.value + direction) * 10) / 10))
+}
+const openAction = id => props.runCommand({ action: 'OPEN', target: id })
+const readPage = () => props.runCommand({ action: 'SUMMARIZE' })
+const readAction = id => props.runCommand({ action: 'READ', target: id })
 </script>
+
+<template>
+  <div ref="root" class="sm-easy" :data-size="size" :style="theme">
+    <TopBar :site-name="view?.header.siteName || '페이지 안내'" :scale="scale" @resize="changeScale" @read="readPage" @close="onClose" />
+    <div class="sm-content">
+      <p v-if="model === undefined" role="status">페이지를 읽고 있어요</p>
+      <p v-else-if="!view" role="status">이 페이지는 아직 읽지 못했어요</p>
+      <HomeScreen v-else-if="view.screen === 'home'" :home="view.home" @open="openAction" @read="readPage" @command="runCommand" @select="select" @hidden="onClose" />
+      <DetailScreen v-else :detail="view.detail" @back="select('home')" @select="select" @open="openAction" @read="readAction" @expand="expanded[$event] = true" />
+    </div>
+  </div>
+</template>

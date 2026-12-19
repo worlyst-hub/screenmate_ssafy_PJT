@@ -105,3 +105,60 @@ export function pickSiteColor(doc) {
   const common = Array.from(counts).sort((a, b) => b[1] - a[1])[0]?.[0]
   return darkenForWhite(parseColor(common ?? '#17337A'))
 }
+
+// 색상 비율을 유지하며 글자로 사용할 밝기만 낮춘다.
+export function readableColor(color, backgrounds) {
+  let channels = parseColor(color) ?? [44, 46, 51]
+  while (backgrounds.some(background => contrastRatio(toHex(channels), background) < 4.5)
+    && channels.some(Boolean)) channels = channels.map(channel => Math.floor(channel * 0.95))
+  return toHex(channels)
+}
+
+export function pickSitePalette(doc) {
+  const backgrounds = new Map()
+  const foregrounds = new Map()
+  const composite = value => {
+    const rgba = String(value).match(/^rgba?\(([^)]+)\)$/i)
+    if (!rgba) return parseColor(value, doc)
+    const parts = rgba[1].split(/[,\s/]+/).filter(Boolean)
+    const alpha = parts[3] === undefined ? 1 : parseFloat(parts[3]) / (parts[3].endsWith('%') ? 100 : 1)
+    if (!alpha) return null
+    const rgb = parts.slice(0, 3).map(part => parseFloat(part) * (part.endsWith('%') ? 2.55 : 1))
+    return rgb.map(channel => Math.round(channel * alpha + 255 * (1 - alpha)))
+  }
+  const add = (map, color, weight) => {
+    if (!color || !weight) return
+    const key = toHex(color)
+    map.set(key, (map.get(key) ?? 0) + weight)
+  }
+  for (const el of doc.querySelectorAll('body, body *')) {
+    if (el.closest('#screenmate-root') || !isVisible(el)) continue
+    let excluded = false
+    for (let parent = el; parent; parent = parent.parentElement) if (isNoise(parent)) excluded = true
+    if (excluded) continue
+    const style = doc.defaultView.getComputedStyle(el)
+    const rect = el.getBoundingClientRect()
+    add(backgrounds, composite(style.backgroundColor), rect.width * rect.height)
+    const length = Array.from(el.childNodes).filter(node => node.nodeType === 3)
+      .reduce((sum, node) => sum + node.nodeValue.trim().length, 0)
+    add(foregrounds, composite(style.color), length)
+  }
+  const ranked = map => [...map].sort((a, b) => b[1] - a[1]).map(([color]) => color)
+  const colors = ranked(backgrounds)
+  const light = color => luminance(parseColor(color)) > 0.7
+  const page = colors.find(color => color !== '#ffffff' && light(color)) ?? '#f7f7f8'
+  const card = colors.find(color => luminance(parseColor(color)) > 0.95) ?? colors.find(light) ?? '#ffffff'
+  const dark = color => luminance(parseColor(color)) < 0.2
+  let ink = readableColor(ranked(foregrounds).find(dark) ?? colors.find(dark) ?? '#2c2e33', [page, card, '#ffffff'])
+  // 강조색은 '진짜 색'만: 아주 연한 색(#f8fafc 등)은 HSL 채도가 높게 나오므로 색 차이(max-min)로 본다.
+  const vivid = color => {
+    const rgb = parseColor(color)
+    return rgb && (Math.max(...rgb) - Math.min(...rgb)) / 255 >= 0.3
+  }
+  const saturated = [...colors.filter(vivid), ...ranked(foregrounds).filter(vivid)]
+    .filter((color, index, list) => list.indexOf(color) === index)
+  const accent = saturated[0] ?? pickSiteColor(doc)
+  if (contrastRatio(accent, '#ffffff') < 4.5) ink = readableColor(ink, [page, card, accent])
+  const accent2 = readableColor(saturated[1] ?? accent, [page, card])
+  return { page, card, ink, accent, accent2 }
+}
