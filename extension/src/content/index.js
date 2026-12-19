@@ -12,6 +12,7 @@ import { mountMenu } from '../menu/index.js'
 import { MESSAGE_TYPES, createMessage, receiveMessage } from '../shared/messages.js'
 import { validatePageModel } from '../shared/schema.js'
 import { collectionSignature } from './view/easyView.js'
+import { getLabel } from './collect/label.js'
 
 let stopObserving = null
 let collectionVersion = 0
@@ -20,6 +21,10 @@ let previousAddress = ''
 let addressTimer = null
 let interests = null
 let interestsVersion = 0
+let overlayControls = null
+let currentModel = null
+let attributeObserver = null
+let attributeTimer = null
 const storage = globalThis.chrome?.storage
 storage?.onChanged?.addListener((changes, area) => {
   if (area !== 'local' || !changes.sm_interests) return
@@ -42,6 +47,7 @@ async function refreshOverlay() {
     if (!validatePageModel(model).ok) {
       throw new Error('페이지 수집 결과 형식이 올바르지 않습니다')
     }
+    currentModel = model
     meta.pageUrl = location.href
     meta.interests = interests
     const signature = collectionSignature(model, meta)
@@ -69,6 +75,14 @@ function openOverlay() {
     if (previousAddress !== location.href) void refreshOverlay()
   }, 500)
   stopObserving = observePage(document, refreshOverlay)
+  // 기존 감시기는 자식·텍스트 변경을 맡고, 탭·팝업의 속성 변경은 여기서 보완한다.
+  attributeObserver = new MutationObserver(records => {
+    if (!records.some(record => !record.target.closest('#screenmate-root'))) return
+    clearTimeout(attributeTimer)
+    attributeTimer = setTimeout(refreshOverlay, 500)
+  })
+  attributeObserver.observe(document.documentElement, { subtree: true, attributes: true,
+    attributeFilter: ['hidden', 'class', 'style', 'aria-hidden', 'aria-selected', 'aria-expanded', 'disabled'] })
   void refreshOverlay()
 }
 
@@ -78,6 +92,10 @@ function closeOverlay() {
   stopObserving = null
   clearInterval(addressTimer)
   addressTimer = null
+  attributeObserver?.disconnect()
+  attributeObserver = null
+  clearTimeout(attributeTimer)
+  currentModel = null
   unmountOverlay()
 }
 
@@ -87,9 +105,72 @@ function toggleOverlay() {
 }
 
 const ctx = {
-  runCommand: command => runCommand(command, { openOverlay, closeOverlay }),
+  runCommand: command => executeCommand(command),
+  openOverlay,
+  closeOverlay,
+  resolveNumber: (no, action) => overlayControls?.resolveNumber(no, action),
+  backToHome: () => overlayControls?.backToHome(),
+  zoom: direction => overlayControls?.zoom(direction),
+  refresh: refreshOverlay,
+  getInput: id => currentModel?.inputs.find(input => input.id === id),
+  getScrollContainer: () => createHost().overlay,
   toggleOverlay,
   isOverlayOpen,
+}
+// mount.js의 기존 함수 인자를 유지하면서 현재 화면의 제어 함수를 연결한다.
+ctx.runCommand.connect = controls => {
+  overlayControls = controls
+  return () => { if (overlayControls === controls) overlayControls = null }
+}
+
+async function executeCommand(command, confirmed = false) {
+  const stableCommand = { ...command }
+  if (command?.action === 'SEARCH' && !currentModel) {
+    try { currentModel = (await collectPage()).model } catch {
+      return { ok: false, message: '화면을 읽지 못했어요. 다시 시도해 주세요', command }
+    }
+  }
+  if (['OPEN', 'READ'].includes(command?.action) && /^\d+(?:번)?$/.test(command.target?.trim())) {
+    const target = await ctx.resolveNumber(Number(command.target.trim().replace(/번$/, '')), command.action)
+    if (typeof target === 'string') stableCommand.target = target
+    else if (target?.action === 'SEARCH') {
+      Object.assign(stableCommand, target)
+      delete stableCommand.target
+    }
+    else if (target === true) {
+      const result = { ok: true, message: '선택한 화면을 보여 드릴게요', command }
+      overlayControls?.showResult(result)
+      return result
+    }
+  }
+  const result = await runCommand(stableCommand, { ...ctx, confirmed })
+  if (result.needsConfirm) {
+    const id = stableCommand.target ?? stableCommand.input
+    const element = [...document.querySelectorAll('[data-sm-id]')].find(el => el.dataset.smId === id)
+    const address = location.href
+    // 입력값은 읽지 않고 대상의 이름·이동 주소·폼 연결만 비교한다.
+    const fingerprint = el => el && [getLabel(el), el.getAttribute('href'), el.getAttribute('type'),
+      el.form?.getAttribute('action'), el.form?.getAttribute('method')].join('|')
+    const identity = fingerprint(element)
+    const form = element?.form
+    const relatedButtons = () => form ? [...form.querySelectorAll('button, input[type="submit"]')]
+      : [...document.querySelectorAll('[data-sm-id]')].filter(el => el.dataset.smId === ctx.getInput(id)?.submit_id)
+    const buttons = relatedButtons()
+    const buttonIdentities = buttons.map(fingerprint)
+    openOverlay()
+    overlayControls?.showResult(result, async () => {
+      // 확인 사이에 화면·대상·폼이 바뀌면 이전 승인을 재사용하지 않는다.
+      if (!element?.isConnected || element.dataset.smId !== id || location.href !== address || fingerprint(element) !== identity || element.form !== form
+        || relatedButtons().length !== buttons.length || relatedButtons().some((button, index) => button !== buttons[index])
+        || buttons.some((button, index) => !button.isConnected || fingerprint(button) !== buttonIdentities[index])) {
+        await refreshOverlay()
+        overlayControls?.showResult({ ok: false, message: '화면이 바뀌었어요. 다시 선택해 주세요' })
+        return
+      }
+      await executeCommand(stableCommand, true)
+    })
+  } else overlayControls?.showResult(result)
+  return result
 }
 const { menu } = createHost()
 mountMenu(menu, ctx)
@@ -97,7 +178,9 @@ mountMenu(menu, ctx)
 receiveMessage((message, _sender, sendResponse) => {
   if (message.type === MESSAGE_TYPES.OVERLAY_TOGGLE) toggleOverlay()
   else if (message.type === MESSAGE_TYPES.RUN_COMMAND) {
-    const result = runCommand(message.payload, { openOverlay, closeOverlay })
-    sendResponse(createMessage(MESSAGE_TYPES.COMMAND_RESULT, result))
+    void ctx.runCommand(message.payload).then(result => {
+      sendResponse(createMessage(MESSAGE_TYPES.COMMAND_RESULT, result))
+    })
+    return true
   }
 }, [MESSAGE_TYPES.OVERLAY_TOGGLE, MESSAGE_TYPES.RUN_COMMAND])

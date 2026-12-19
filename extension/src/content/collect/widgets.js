@@ -28,8 +28,14 @@ export function collectWidgets({ doc, groups, sections, info, options, tag, sens
   const seen = new Set()
   // 화면에는 숨겨 두고 읽기 프로그램용으로만 둔 제목(screen_out 등)도 구역 이름으로 쓴다
   const headingText = el => read(el) || maskText((el.textContent || '').replace(/\s+/g, ' ').trim()).slice(0, 30)
+  // 옆 상자(스코어보드처럼 사진·링크가 있는 다른 구역)의 제목은 이 목록의 제목으로 보지 않는다
+  const ownHeading = (box, el) => {
+    let branch = el
+    while (branch.parentElement && branch.parentElement !== box) branch = branch.parentElement
+    return branch === el || (!branch.querySelector('img') && branch.querySelectorAll('a[href]').length <= 2)
+  }
   const headingOf = (box, inner) => [...box.querySelectorAll('h1, h2, h3, h4, [role="heading"]')]
-    .find(el => !el.closest('dialog, [role="dialog"], [aria-modal="true"]') && !inner.contains(el) && headingText(el))
+    .find(el => !el.closest('dialog, [role="dialog"], [aria-modal="true"]') && !inner.contains(el) && ownHeading(box, el) && headingText(el))
   // 목록을 감싼 상자 중 제목이 있는 가장 가까운 상자를 위젯 범위로 본다 (큰 section 하나에 여러 구역이 든 사이트 대비)
   // 다른 구역의 제목·탭 줄까지 품은 큰 상자로 올라가면 멈추고 바로 아래 상자를 쓴다
   const tooBig = box => box.querySelectorAll('[role="tablist"]').length > 1
@@ -49,19 +55,24 @@ export function collectWidgets({ doc, groups, sections, info, options, tag, sens
     const section = sections[index]
     const ids = new Set(section.actionIds)
     if (!safe(group.box)) continue
-    for (const parent of [group.box, ...group.box.querySelectorAll('ul, ol, div')]) {
+    // 구역 상자 하나만 보면 옆의 글자 목록을 놓치므로 위젯 범위 상자 전체를 살핀다
+    const root = widgetBox(group.box)
+    for (const parent of [root, ...root.querySelectorAll('ul, ol, div')]) {
       const shapes = new Map()
       for (const child of parent.children) {
         if (!safe(child) || child.matches('a, button, [role="tab"]')) continue
+        // 수집 개수 제한에 밀려 꼬리표가 없는 링크도 위젯 항목으로는 쓴다 (누를 때 쓰도록 꼬리표를 붙인다)
         const links = [...child.querySelectorAll('a[href], [role="link"]')]
-          .filter(el => safe(el) && ids.has(el.getAttribute('data-sm-id')))
+          .filter(el => safe(el) && (ids.has(el.getAttribute('data-sm-id')) || !el.hasAttribute('data-sm-id')))
         if (!links.length) continue
         const shape = `${child.tagName}.${[...child.classList].sort().join('.')}|${[...child.children].map(el => el.tagName).join(',')}`
         if (!shapes.has(shape)) shapes.set(shape, [])
         shapes.get(shape).push({ child, links })
       }
       for (const entries of shapes.values()) {
-        if (entries.length < 3) continue
+        // 사진 카드는 2개만 있는 경우가 많아 같은 상자의 글자 목록과 합칠 수 있게 2개부터 받는다
+        const photoCards = entries.length === 2 && entries.every(({ child }) => child.querySelector('img'))
+        if (entries.length < 3 && !photoCards) continue
         const items = entries.map(({ child, links }) => {
           const link = links.sort((a, b) => read(b).length - read(a).length)[0]
           const source = [...child.querySelectorAll('*')].filter(el => safe(el)
@@ -74,10 +85,11 @@ export function collectWidgets({ doc, groups, sections, info, options, tag, sens
             return rect.width >= 60 && rect.height > 1 && el.getAttribute('width') !== '1'
               && el.getAttribute('height') !== '1' && /^https?:\/\//i.test(el.currentSrc || el.src)
           })
+          if (!link.hasAttribute('data-sm-id')) tag(link, 'a')
           return { id: link.getAttribute('data-sm-id'), title: read(link) || maskText(getLabel(link, options)),
             source, image: photo ? photo.currentSrc || photo.src : null }
         }).filter(item => !seen.has(item.id))
-        if (items.length < 3) continue
+        if (items.length < (photoCards ? 2 : 3)) continue
         items.forEach(item => seen.add(item.id))
         const box = widgetBox(parent)
         if (!byBox.has(box)) byBox.set(box, { box, parent, section, items: [],
@@ -88,7 +100,7 @@ export function collectWidgets({ doc, groups, sections, info, options, tag, sens
   }
   // 같은 상자 안의 사진 목록과 글자 목록은 한 위젯으로 합친다. 사진·출처가 있는 항목이 3개 이상이어야 기사·글 목록으로 본다.
   for (const { box, parent, section, items, top } of byBox.values()) {
-    if (items.filter(item => item.image || item.source).length < 3) continue
+    if (items.length < 3 || items.filter(item => item.image || item.source).length < 2) continue
     // 제목이 모두 같은 목록(LIVE·LIVE·LIVE 같은 표시)은 기사·글 목록이 아니다
     if (new Set(items.map(item => item.title)).size < 3) continue
     const boxIds = new Set([...box.querySelectorAll('[data-sm-id]')].map(el => el.getAttribute('data-sm-id')))

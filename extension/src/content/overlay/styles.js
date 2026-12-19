@@ -1,4 +1,15 @@
 export const styles = `
+  .sm-command-status, .sm-confirm {
+    margin: 16px; padding: 16px; background: #fff; color: #171717;
+    border: 2px solid #17337a; font-size: calc(20px * var(--sm-scale, 1));
+  }
+  .sm-confirm { position: sticky; top: 0; z-index: 3; }
+  .sm-confirm div { display: flex; flex-wrap: wrap; gap: 12px; }
+  .sm-confirm button {
+    min-width: 48px; min-height: 48px; padding: 12px 20px;
+    background: #17337a; color: #fff; border: 2px solid #17337a; font: inherit;
+  }
+  .sm-confirm button:focus-visible { outline: 3px solid #171717; outline-offset: 3px; }
   :host {
     all: initial !important;
     position: fixed !important;

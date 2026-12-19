@@ -7,6 +7,7 @@ import HomeScreen from './HomeScreen.vue'
 import DetailScreen from './DetailScreen.vue'
 import WidgetScreen from './WidgetScreen.vue'
 import { buildWidgetView } from '../view/widgetView.js'
+import ConfirmCard from './ConfirmCard.vue'
 
 const props = defineProps({
   model: { type: Object, default: undefined },
@@ -22,6 +23,10 @@ const screen = ref('home')
 const expanded = ref({})
 const positions = new Map()
 let observer
+let disconnectControls
+let statusTimer
+const status = ref('')
+const confirmation = ref(null)
 const size = computed(() => width.value / scale.value >= 1000 ? 'wide' : width.value / scale.value >= 650 ? 'mid' : 'narrow')
 const widgetView = computed(() => props.model && props.meta
   ? buildWidgetView(props.model, props.meta, {
@@ -34,13 +39,18 @@ const view = computed(() => {
     && widgetView.value?.extraCategories.find(category => category.key === screen.value.section)
   if (!extra) return easy
   let number = 1
+  const numbers = [{ no: 0, kind: 'back', target: 'home' }]
   let hiddenCount = 0
   const groups = extra.groups.map(group => {
     const shown = expanded.value[extra.key] ? group.actions : group.actions.slice(0, 9)
     hiddenCount += group.actions.length - shown.length
-    return { ...group, actions: shown.map(action => ({ ...action, no: number++ })) }
+    return { ...group, actions: shown.map(action => {
+      const no = number++
+      numbers.push({ no, kind: 'action', target: action.id })
+      return { ...action, no }
+    }) }
   })
-  return { ...easy, screen: 'detail', detail: { ...extra, groups, hiddenCount } }
+  return { ...easy, screen: 'detail', numbers, detail: { ...extra, groups, hiddenCount } }
 })
 const theme = computed(() => {
   const palette = props.meta?.palette ?? { page: '#f7f7f8', card: '#ffffff', ink: '#2c2e33', accent: props.meta?.siteColor ?? '#17337a', accent2: '#17337a' }
@@ -67,6 +77,43 @@ watch(size, value => {
   if (overlay) overlay.dataset.size = value
 }, { flush: 'post' })
 onMounted(() => {
+  disconnectControls = props.runCommand.connect?.({
+    resolveNumber: async (no, action) => {
+      const numbers = view.value?.screen === 'home' && widgetView.value ? widgetView.value.numbers : view.value?.numbers
+      const item = numbers?.find(item => item.no === no)
+      if (!item) return undefined
+      if (['action', 'tab'].includes(item.kind)) return item.target
+      if (action !== 'OPEN') return undefined
+      if (item.kind === 'card' || item.kind === 'back') {
+        await select(item.kind === 'back' ? 'home' : item.target)
+        return true
+      }
+      if (item.kind === 'search') {
+        const input = root.value.querySelector('.sm-search input')
+        input?.focus()
+        if (input?.value.trim()) return { action: 'SEARCH', input: item.target, query: input.value }
+        return true
+      }
+      if (item.kind === 'expand' || item.kind === 'others') {
+        expanded.value[item.target] = item.kind === 'others' ? !expanded.value[item.target] : true
+        await nextTick()
+        return true
+      }
+      return undefined
+    },
+    backToHome: async () => {
+      if (view.value?.screen !== 'detail') return false
+      await select('home')
+      return true
+    },
+    zoom: direction => changeScale(direction === 'in' ? 0.2 : -0.2),
+    showResult: (result, accept) => {
+      clearTimeout(statusTimer)
+      status.value = result.message
+      confirmation.value = result.needsConfirm ? { message: result.message, accept } : null
+      statusTimer = setTimeout(() => { status.value = '' }, 3000)
+    },
+  })
   const overlay = root.value.closest('.sm-overlay')
   if (overlay) overlay.dataset.size = size.value
   if (typeof ResizeObserver !== 'undefined') {
@@ -76,7 +123,16 @@ onMounted(() => {
     observer.observe(overlay ?? root.value)
   }
 })
-onBeforeUnmount(() => observer?.disconnect())
+onBeforeUnmount(() => {
+  observer?.disconnect()
+  disconnectControls?.()
+  clearTimeout(statusTimer)
+})
+async function acceptConfirmation() {
+  const pending = confirmation.value
+  confirmation.value = null
+  await pending?.accept?.()
+}
 async function select(key) {
   const container = root.value.closest('.sm-overlay') ?? root.value
   const currentKey = typeof screen.value === 'object' ? screen.value.section : 'home'
@@ -101,6 +157,8 @@ const readAction = id => props.runCommand({ action: 'READ', target: id })
 <template>
   <div ref="root" class="sm-easy" :data-size="size" :style="theme">
     <TopBar :site-name="view?.header.siteName || '페이지 안내'" :scale="scale" @resize="changeScale" @read="readPage" @close="onClose" />
+    <p v-if="status" class="sm-command-status" role="status">{{ status }}</p>
+    <ConfirmCard v-if="confirmation" :message="confirmation.message" @accept="acceptConfirmation" @cancel="confirmation = null" />
     <div class="sm-content">
       <p v-if="model === undefined" role="status">페이지를 읽고 있어요</p>
       <p v-else-if="!view" role="status">이 페이지는 아직 읽지 못했어요</p>

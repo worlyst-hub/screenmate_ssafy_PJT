@@ -67,15 +67,21 @@ test('쉬운 화면의 실제 컴포넌트와 명령 연결', async t => {
   let app
   let commands
   let closed
+  let controls
   const root = dom.window.document.getElementById('app')
   const button = label => [...root.querySelectorAll('button')].find(item => item.getAttribute('aria-label') === label)
   async function mount(data = page()) {
     app?.unmount()
     commands = []
     closed = false
+    const runCommand = command => commands.push(command)
+    runCommand.connect = value => {
+      controls = value
+      return () => { if (controls === value) controls = null }
+    }
     app = createApp(OverlayApp, {
       ...data,
-      runCommand: command => commands.push(command),
+      runCommand,
       onClose: () => { closed = true },
     })
     app.mount(root)
@@ -100,6 +106,63 @@ test('쉬운 화면의 실제 컴포넌트와 명령 연결', async t => {
     const numbers = [...root.querySelectorAll('.sm-action-no')].map(el => Number(el.textContent))
     assert.deepEqual(numbers, numbers.map((_, index) => index + 1))
   }
+  await t.test('실행기 번호표·상세 뒤로·배율과 확인 카드의 승인·취소', async child => {
+    await mount()
+    const searchInput = root.querySelector('.sm-search input')
+    searchInput.value = '도서관'
+    assert.deepEqual(await controls.resolveNumber(1, 'OPEN'), { action: 'SEARCH', input: 'i1', query: '도서관' })
+    const category = root.querySelector('.sm-category')
+    const no = Number(category.querySelector('.sm-action-no').textContent)
+    assert.equal(await controls.resolveNumber(no, 'OPEN'), true)
+    assert.ok(root.querySelector('.sm-detail-heading'))
+    assert.equal(await controls.resolveNumber(1, 'OPEN'), 'a2')
+    assert.equal(await controls.backToHome(), true)
+    assert.equal(await controls.backToHome(), false)
+    controls.zoom('in')
+    await nextTick()
+    assert.equal(root.querySelector('.sm-easy').style.getPropertyValue('--sm-scale'), '1.2')
+    let accepted = 0
+    child.mock.timers.enable({ apis: ['setTimeout'] })
+    controls.showResult({ message: '주문할까요?', needsConfirm: true }, () => { accepted++ })
+    await nextTick()
+    assert.equal(root.querySelector('.sm-command-status[role="status"]').textContent, '주문할까요?')
+    child.mock.timers.tick(3000)
+    await nextTick()
+    assert.equal(root.querySelector('.sm-command-status'), null)
+    assert.ok(root.querySelector('[role="alertdialog"]'), '확인 카드는 알림 시간이 지나도 유지한다')
+    assert.equal(dom.window.document.activeElement, button('확인 2번 아니요'))
+    button('확인 2번 아니요').click()
+    await nextTick()
+    assert.equal(accepted, 0)
+    assert.equal(root.querySelector('[role="alertdialog"]'), null)
+    controls.showResult({ message: '삭제할까요?', needsConfirm: true }, () => { accepted++ })
+    await nextTick()
+    button('확인 1번 예, 누를게요').click()
+    button('확인 1번 예, 누를게요').click()
+    await nextTick()
+    assert.equal(accepted, 1)
+    assert.equal(root.querySelector('[role="alertdialog"]'), null)
+  })
+  await t.test('실행기 위젯 번호는 탭·더 보기·다른 것·상세 화면을 따른다', async () => {
+    const data = await collectPage({ doc: await loadFixture(t, 'easy-widgets') })
+    await mount(data)
+    const firstTab = root.querySelector('.sm-tabs button')
+    const tabNo = Number(firstTab.querySelector('.sm-action-no').textContent)
+    firstTab.click()
+    assert.equal(await controls.resolveNumber(tabNo, 'OPEN'), commands.at(-1).target)
+    const more = [...root.querySelectorAll('button')].find(el => el.textContent.includes('2개 더 보기'))
+    const moreNo = Number(more.getAttribute('aria-label').match(/^\d+/)[0])
+    assert.equal(await controls.resolveNumber(moreNo, 'READ'), undefined)
+    assert.equal(await controls.resolveNumber(moreNo, 'OPEN'), true)
+    assert.equal(root.querySelectorAll('.sm-widget-list li').length, 8)
+    const othersNo = Number(root.querySelector('.sm-others > button').getAttribute('aria-label').match(/^\d+/)[0])
+    await controls.resolveNumber(othersNo, 'OPEN')
+    const finance = [...root.querySelectorAll('.sm-category')].find(el => el.textContent.includes('증권'))
+    await controls.resolveNumber(Number(finance.querySelector('.sm-action-no').textContent), 'OPEN')
+    assert.ok(root.querySelector('.sm-detail-heading'))
+    assert.equal(await controls.resolveNumber(0, 'OPEN'), true)
+    assert.ok(root.querySelector('.sm-widget-columns'))
+  })
   await t.test('첫 화면 검색·카드 번호와 SEARCH 명령', async () => {
     await mount()
     consecutive()

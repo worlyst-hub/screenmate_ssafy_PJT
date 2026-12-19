@@ -59,3 +59,11 @@ test('큰 상자 안 여러 구역: 가까운 제목 상자로 나누고, 숨긴
   assert.deepEqual(view.main[0].tabs.map(tab => tab.label), ['뉴스', '스포츠', '연예'])
   assert.equal(view.main[0].pager.total, 9)
 })
+
+test('스포츠 탭처럼 사진 기사 2개 + 글자 기사 + 옆 스코어보드 상자가 있어도 오늘의 소식 위젯을 고른다', async t => {
+  const { model, meta } = await collectPage({ doc: await loadFixture(t, 'easy-widgets-sports') })
+  const view = buildWidgetView(model, meta)
+  assert.equal(view.main[0].title, '오늘의 소식')
+  assert.equal(meta.widgets.find(widget => widget.title === '오늘의 소식').items.length, 11)
+  assert.deepEqual(view.main[0].tabs.map(tab => tab.label), ['뉴스', '스포츠', '연예'])
+})
