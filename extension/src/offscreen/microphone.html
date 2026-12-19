@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ScreenMate 음성 검색</title>
+</head>
+<body>
+  <main>
+    <h1>말로 검색하기</h1>
+    <p>마이크를 허용한 뒤 검색할 내용을 말해 주세요. 녹음은 한국어 음성 인식에 사용돼요.</p>
+    <div>
+      <button id="record" type="button">말하기 시작</button>
+      <button id="send" type="button" disabled>말하기 끝내기</button>
+    </div>
+    <p id="status" role="status"></p>
+  </main>
+  <script type="module" src="./microphone.js"></script>
+</body>
+</html>
+

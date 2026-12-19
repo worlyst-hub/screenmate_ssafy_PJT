@@ -1,0 +1,15 @@
+.sm-menu button.sm-handle{white-space:nowrap}
+.sm-drawer{position:absolute;top:50%;right:calc(100% + 8px);transform:translateY(-50%);width:min(25rem,calc(100vw - 90px));max-height:90vh;overflow:auto;padding:1rem;background:#f4faf6;color:#142820;border:2px solid #315c4c;border-radius:12px;font:20px/1.5 system-ui,sans-serif;box-shadow:0 10px 35px #132d2038}
+.sm-drawer h2,.sm-drawer h3{font-size:1.15em;line-height:1.25;margin:.2rem 0 .75rem;overflow-wrap:anywhere}
+.sm-drawer p{margin:.7rem 0}
+.sm-drawer .sm-note{font-size:.85em}
+.sm-drawer ol{padding-left:1.6rem;margin-bottom:.75rem;overflow-wrap:anywhere}
+.sm-controls{display:grid;gap:.5rem}
+.sm-menu .sm-drawer button{writing-mode:horizontal-tb;border-radius:8px;min-height:48px;padding:.55rem .6rem;font:700 20px/1.4 system-ui,sans-serif;text-align:left}
+.sm-menu .sm-drawer button:first-child{background:#075843;color:white}
+.sm-menu .sm-drawer button:disabled{opacity:.65;cursor:default}
+.sm-search{display:grid;gap:.35rem;margin:.65rem 0}
+.sm-search input{min-height:48px;font:inherit;color:#142820;background:white;border:2px solid #315c4c;border-radius:.4rem;padding:.35rem .5rem;width:100%}
+.sm-drawer a{color:#004a39;font-weight:700;text-decoration:underline}
+.sm-drawer :focus-visible{outline:3px solid #8c4000;outline-offset:2px}
+

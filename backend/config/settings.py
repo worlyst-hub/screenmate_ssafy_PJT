@@ -2,6 +2,7 @@ import os
 from pathlib import Path
 
 from dotenv import load_dotenv
+from corsheaders.defaults import default_headers
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -18,6 +19,7 @@ ALLOWED_HOSTS = env_list("ALLOWED_HOSTS", "127.0.0.1,localhost,testserver")
 CORS_ALLOWED_ORIGINS = env_list(
     "CORS_ALLOWED_ORIGINS", "http://127.0.0.1:5173,http://localhost:5173"
 )
+CORS_ALLOW_HEADERS = (*default_headers, "x-screenmate-phone-token")
 
 INSTALLED_APPS = [
     "django.contrib.admin",

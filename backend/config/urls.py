@@ -15,4 +15,7 @@ urlpatterns = [
     path("api/auth/", include("dj_rest_auth.urls")),
     path("api/users/me/settings/", UserSettingView.as_view()),
     path("api/health/", health),
+    path("api/", include("assist.urls")),
+    path("api/", include("lexicon.urls")),
+    path("api/", include("remote.urls")),
 ]

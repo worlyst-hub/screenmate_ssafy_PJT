@@ -23,6 +23,7 @@ export default defineConfig(({ mode }) => mode === 'content' ? {
     rollupOptions: {
       input: {
         offscreen: resolve(import.meta.dirname, 'src/offscreen/index.html'),
+        microphone: resolve(import.meta.dirname, 'src/offscreen/microphone.html'),
         background: resolve(import.meta.dirname, 'src/background/index.js'),
       },
       output: { entryFileNames: '[name].js' },

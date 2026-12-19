@@ -10,6 +10,7 @@ const routes = [
   { path: '/community/new', name: 'community-new', component: () => import('../views/community/CommunityNewView.vue'), meta: { title: '글쓰기', requiresAuth: true } },
   { path: '/community/:id', name: 'community-detail', component: () => import('../views/community/CommunityDetailView.vue'), meta: { title: '글 상세' } },
   { path: '/community/:id/edit', name: 'community-edit', component: () => import('../views/community/CommunityEditView.vue'), meta: { title: '글 수정', requiresAuth: true } },
+  { path: '/remote', name: 'remote-pc', component: () => import('../views/RemoteView.vue'), meta: { title: '휴대폰 마이크 연결' } },
   { path: '/remote/:code', name: 'remote', component: () => import('../views/RemoteView.vue'), meta: { title: '폰으로 말하기', bare: true } },
   { path: '/:pathMatch(.*)*', name: 'not-found', component: () => import('../views/NotFoundView.vue'), meta: { title: '페이지를 찾을 수 없어요' } },
 ]
