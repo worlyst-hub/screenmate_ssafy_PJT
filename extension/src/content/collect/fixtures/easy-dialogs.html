@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"><title>가상 알림 연습장</title></head>
+<body>
+  <main><h1>가상 안내</h1><a id="body-link" href="/alternate">다른 이용 방법</a></main>
+  <section role="dialog" aria-label="첫 알림">
+    <h2>시설 점검으로 인한 이용 시간 변경 알림</h2>
+    <ul>
+      <li><strong>작업 일정</strong><p>수요일 저녁부터 목요일 아침까지</p><span hidden>숨은 글자</span></li>
+      <li><strong>점검 사유</strong><div>안내 장비를 교체하고 안전 상태를 확인합니다.</div><input value="읽으면 안 되는 값"><span aria-hidden="true">보조 장식</span></li>
+      <li id="long-item"><strong>자세한 설명</strong><p>시설을 안전하게 이용할 수 있도록 안내 장비를 차례로 확인합니다. 이용 시간 변경에 대한 설명을 확인하고 필요한 준비물을 챙겨 주세요. 방문 전에 운영 시간을 다시 살펴보면 기다리는 시간을 줄일 수 있습니다. 작업이 끝나면 평소처럼 이용할 수 있으며 자세한 내용은 안내소에서 확인할 수 있습니다.</p></li>
+    </ul>
+    <a id="alternate" href="/alternate">다른 이용 방법</a>
+    <a id="duplicate" href="/alternate">다른 이용 방법</a>
+    <a id="different-address" href="/another">다른 이용 방법</a>
+    <a id="different-name" href="/alternate">이용 시간 확인</a>
+    <button id="icon-close" aria-label="창 닫기">×</button>
+    <button id="text-close">닫기</button>
+    <button id="same-button-one">확인</button><button id="same-button-two">확인</button>
+    <a id="same-name-link" href="/confirm">확인</a>
+  </section>
+  <aside role="alertdialog">
+    <h2>두 번째 알림</h2>
+    <a id="second-link" href="/alternate">다른 이용 방법</a>
+    <button id="second-close">닫기</button>
+  </aside>
+</body>
+</html>

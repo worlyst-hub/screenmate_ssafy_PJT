@@ -1,0 +1,140 @@
+import './sync.js'
+import { MESSAGE_TYPES, receiveMessage, sendMessage, sendToTab } from '../shared/messages.js'
+import { validatePageModel } from '../shared/schema.js'
+import { assistRequest, postAssist } from './api.js'
+
+const offscreenPath = 'src/offscreen/index.html'
+const microphonePath = 'src/offscreen/microphone.html'
+let creatingOffscreen
+let speechRevision = 0
+
+async function summarize(page) {
+  if (!validatePageModel(page).ok) return { error: '페이지 읽기 형식이 올바르지 않아요.' }
+  const { title, blocks, content_hash } = page
+  const response = await postAssist('/summaries/', { title, blocks, content_hash, source: 'current-tab' })
+  if (response.status === 400) return { error: '요약할 본문을 찾지 못했어요. 읽을 문장을 선택한 뒤 다시 시도해 주세요.' }
+  if (!response.ok) return { error: '요약 서버에 연결할 수 없어요.' }
+  return { data: await response.json() }
+}
+
+async function hasOffscreen() {
+  const contexts = await chrome.runtime.getContexts({
+    contextTypes: ['OFFSCREEN_DOCUMENT'],
+    documentUrls: [chrome.runtime.getURL(offscreenPath)],
+  })
+  return contexts.length > 0
+}
+
+async function ensureOffscreen() {
+  if (await hasOffscreen()) return
+  creatingOffscreen ??= chrome.offscreen.createDocument({
+    url: offscreenPath, reasons: ['AUDIO_PLAYBACK'], justification: '현재 페이지의 한국어 요약을 읽습니다.',
+  }).finally(() => { creatingOffscreen = undefined })
+  await creatingOffscreen
+}
+
+async function speak(payload) {
+  const current = ++speechRevision
+  if (payload?.stop) {
+    chrome.tts.stop()
+    if (await hasOffscreen()) await sendMessage(MESSAGE_TYPES.SPEAK, { offscreen: true, stop: true })
+    return { ok: true }
+  }
+  const text = payload?.text
+  if (typeof text !== 'string' || !text.trim() || text.length > 1000) return { ok: false }
+  try {
+    const response = await postAssist('/speech/', { text })
+    if (!response.ok || !response.headers.get('Content-Type')?.startsWith('audio/mpeg')) {
+      throw new Error('신경망 음성을 받을 수 없어요.')
+    }
+    const bytes = new Uint8Array(await response.arrayBuffer())
+    let binary = ''
+    for (const byte of bytes) binary += String.fromCharCode(byte)
+    await ensureOffscreen()
+    if (current !== speechRevision) return { cancelled: true }
+    const result = await sendMessage(MESSAGE_TYPES.SPEAK, { offscreen: true, audio: btoa(binary) })
+    if (result?.ok || result?.cancelled) return result
+  } catch {
+    // 온라인 음성 연결이 끊기면 Chrome 음성으로 이어서 읽는다.
+  }
+  if (current !== speechRevision) return { cancelled: true }
+  const voice = (await chrome.tts.getVoices()).find(({ lang }) => /^ko(?:[-_]|$)/i.test(lang ?? ''))
+  if (!voice || current !== speechRevision) return { ok: false }
+  return new Promise(resolve => {
+    chrome.tts.speak(text, {
+      voiceName: voice.voiceName, lang: 'ko-KR',
+      onEvent({ type }) {
+        if (['end', 'error', 'interrupted', 'cancelled'].includes(type)) resolve({ ok: type === 'end', fallback: true })
+      },
+    }, () => { if (chrome.runtime.lastError) resolve({ ok: false }) })
+  })
+}
+
+async function voiceSearch(payload, sender) {
+  if (payload?.openMicrophone && Number.isInteger(sender.tab?.id)) {
+    const url = chrome.runtime.getURL(microphonePath) + '?tab=' + sender.tab.id
+    await chrome.tabs.create({ url, openerTabId: sender.tab.id })
+    return { ok: true }
+  }
+  if (typeof payload?.question === 'string') {
+    const response = await postAssist('/answers/', { text: payload.question }, 18000)
+    const result = await response.json()
+    return response.ok ? { data: result } : { error: result.detail ?? 'AI 답변을 받지 못했어요.' }
+  }
+  if (typeof payload?.query === 'string') {
+    const query = payload.query.trim().slice(0, 200)
+    if (!query) return { error: '검색어를 입력해 주세요.' }
+    const response = await assistRequest('/search/?' + new URLSearchParams({ query }))
+    const result = await response.json()
+    return response.ok ? { data: result } : { error: result.detail ?? '네이버 검색에 실패했어요.' }
+  }
+  const microphone = chrome.runtime.getURL(microphonePath)
+  if (!sender.url?.startsWith(microphone + '?') || !Number.isInteger(payload?.sourceTab) ||
+      typeof payload?.wav !== 'string' || payload.wav.length > 700000) return { ok: false }
+
+  const bytes = Uint8Array.from(atob(payload.wav), character => character.charCodeAt(0))
+  const form = new FormData()
+  form.append('audio', new Blob([bytes], { type: 'audio/wav' }), 'speech.wav')
+  const response = await assistRequest('/transcriptions/', { method: 'POST', body: form })
+  const result = await response.json()
+  if (!response.ok) return { error: result.detail ?? '음성을 인식하지 못했어요.' }
+  const delivery = await sendToTab(payload.sourceTab, MESSAGE_TYPES.SPEECH_TEXT, { transcript: result.transcript })
+  if (!delivery?.ok) return { error: '원래 페이지에서 ScreenMate 메뉴를 다시 열어 주세요.' }
+  await chrome.tabs.update(payload.sourceTab, { active: true })
+  return { ok: true }
+}
+
+receiveMessage(({ type, payload }, sender, reply) => {
+  if (payload?.offscreen) return
+  const operation = type === MESSAGE_TYPES.PAGE_PARSED ? summarize(payload) :
+    type === MESSAGE_TYPES.SPEAK ? speak(payload) : voiceSearch(payload, sender)
+  operation.then(reply, () => reply({ error: 'ScreenMate 서버 연결을 확인해 주세요.' }))
+  return true
+}, [MESSAGE_TYPES.PAGE_PARSED, MESSAGE_TYPES.SPEAK, MESSAGE_TYPES.SPEECH_TEXT])
+
+receiveMessage((_message, _sender, reply) => {
+  try {
+    const web = new URL(import.meta.env.VITE_SCREENMATE_WEB_ORIGIN || 'http://localhost:5173')
+    if (web.protocol !== 'https:' && !(web.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(web.hostname))) {
+      throw new Error('Invalid ScreenMate origin')
+    }
+    chrome.tabs.create({ url: new URL('/remote', web).href })
+      .then(() => reply({ ok: true }), () => reply({ ok: false }))
+    return true
+  } catch {
+    reply({ ok: false })
+  }
+}, [MESSAGE_TYPES.PHONE_PAIR])
+
+chrome.commands.onCommand.addListener(async (command) => {
+  if (command !== 'toggle-overlay') return
+
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true })
+  if (!tab?.id) return
+
+  try {
+    await sendToTab(tab.id, MESSAGE_TYPES.OVERLAY_TOGGLE)
+  } catch {
+    // 확장 프로그램이 접근할 수 없는 탭에는 content script가 없다.
+  }
+})

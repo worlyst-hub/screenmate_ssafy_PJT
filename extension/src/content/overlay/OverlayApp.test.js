@@ -1,0 +1,398 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
+import { pathToFileURL } from 'node:url'
+import { JSDOM } from 'jsdom'
+import { compileScript, parse } from '@vue/compiler-sfc'
+import { collectPage } from '../collect/index.js'
+import { loadFixture } from '../collect/fixture.js'
+import { contrastRatio } from '../collect/color.js'
+
+const require = createRequire(import.meta.url)
+const componentModules = new Map()
+
+// 이미 설치된 Vue 컴파일러로 SFC를 읽어 실제 이벤트와 렌더링을 검증한다.
+async function componentUrl(url) {
+  if (componentModules.has(url.href)) return componentModules.get(url.href)
+  const source = await readFile(url, 'utf8')
+  const { descriptor } = parse(source, { filename: url.pathname })
+  assert.equal(descriptor.styles.length, 0, '스타일은 styles.js에서만 제공해야 합니다')
+  let code = compileScript(descriptor, { id: url.pathname, inlineTemplate: true }).content
+  const imports = [...code.matchAll(/from\s+['"]([^'"]+)['"]/g)]
+  for (const match of imports) {
+    const specifier = match[1]
+    const resolved = specifier.endsWith('.vue')
+      ? await componentUrl(new URL(specifier, url))
+      : specifier.startsWith('.')
+        ? new URL(specifier, url).href
+        : pathToFileURL(require.resolve(specifier)).href
+    code = code.replace(match[0], `from ${JSON.stringify(resolved)}`)
+  }
+  const compiled = `data:text/javascript;base64,${Buffer.from(code).toString('base64')}`
+  componentModules.set(url.href, compiled)
+  return compiled
+}
+
+function page() {
+  const actions = Array.from({ length: 16 }, (_, index) => ({
+    id: `a${index + 1}`, no: index + 1, kind: 'link', label: `서비스 ${index + 1}`,
+  }))
+  return {
+    model: {
+      title: '우리 마을 포털',
+      actions,
+      blocks: [{ id: 'b1', type: 'paragraph', text: '우리 마을의 서비스를 찾아보고 방문하기 전에 필요한 서류와 이용 시간을 확인해 주세요.' }],
+      inputs: [{ id: 'i1', kind: 'search', label: '무엇을 찾을까요?', submit_id: 'a1' }],
+      nav: [{ id: 'n1', label: '사이트 처음으로' }],
+    },
+    meta: {
+      host: 'example.test', siteColor: '#008037',
+      dialog: { blockIds: [], actionIds: [] },
+      sections: [{ title: '자주 쓰는 서비스', actionIds: actions.map(action => action.id) }],
+      hidden: { ads: 1 },
+    },
+  }
+}
+
+test('쉬운 화면의 실제 컴포넌트와 명령 연결', async t => {
+  const dom = new JSDOM('<div id="app"></div>')
+  const previous = new Map()
+  for (const key of ['window', 'document', 'Element', 'HTMLElement', 'SVGElement', 'Node']) {
+    previous.set(key, Object.getOwnPropertyDescriptor(globalThis, key))
+    Object.defineProperty(globalThis, key, { configurable: true, value: key === 'window' ? dom.window : dom.window[key] })
+  }
+  const { createApp, nextTick } = await import('vue')
+  const { default: OverlayApp } = await import(await componentUrl(new URL('./OverlayApp.vue', import.meta.url)))
+  let app
+  let commands
+  let closed
+  let controls
+  const root = dom.window.document.getElementById('app')
+  const button = label => [...root.querySelectorAll('button')].find(item => item.getAttribute('aria-label') === label)
+  async function mount(data = page()) {
+    app?.unmount()
+    commands = []
+    closed = false
+    const runCommand = command => commands.push(command)
+    runCommand.connect = value => {
+      controls = value
+      return () => { if (controls === value) controls = null }
+    }
+    app = createApp(OverlayApp, {
+      ...data,
+      runCommand,
+      onClose: () => { closed = true },
+    })
+    app.mount(root)
+    await nextTick()
+  }
+  t.after(() => {
+    app?.unmount()
+    dom.window.close()
+    for (const [key, descriptor] of previous) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor)
+      else delete globalThis[key]
+    }
+  })
+
+  const choose = async title => {
+    const card = [...root.querySelectorAll('.sm-category')].find(el => el.querySelector('strong').textContent === title)
+    assert.ok(card, title)
+    card.click()
+    await nextTick()
+  }
+  const consecutive = () => {
+    const numbers = [...root.querySelectorAll('.sm-action-no')].map(el => Number(el.textContent))
+    assert.deepEqual(numbers, numbers.map((_, index) => index + 1))
+  }
+  await t.test('실행기 번호표·상세 뒤로·배율과 확인 카드의 승인·취소', async child => {
+    await mount()
+    const searchInput = root.querySelector('.sm-search input')
+    searchInput.value = '도서관'
+    assert.deepEqual(await controls.resolveNumber(1, 'OPEN'), { action: 'SEARCH', input: 'i1', query: '도서관' })
+    const category = root.querySelector('.sm-category')
+    const no = Number(category.querySelector('.sm-action-no').textContent)
+    assert.equal(await controls.resolveNumber(no, 'OPEN'), true)
+    assert.ok(root.querySelector('.sm-detail-heading'))
+    assert.equal(await controls.resolveNumber(1, 'OPEN'), 'a2')
+    assert.equal(await controls.backToHome(), true)
+    assert.equal(await controls.backToHome(), false)
+    controls.zoom('in')
+    await nextTick()
+    assert.equal(root.querySelector('.sm-easy').style.getPropertyValue('--sm-scale'), '1.2')
+    let accepted = 0
+    child.mock.timers.enable({ apis: ['setTimeout'] })
+    controls.showResult({ message: '주문할까요?', needsConfirm: true }, () => { accepted++ })
+    await nextTick()
+    assert.equal(root.querySelector('.sm-command-status[role="status"]').textContent, '주문할까요?')
+    child.mock.timers.tick(3000)
+    await nextTick()
+    assert.equal(root.querySelector('.sm-command-status'), null)
+    assert.ok(root.querySelector('[role="alertdialog"]'), '확인 카드는 알림 시간이 지나도 유지한다')
+    assert.equal(dom.window.document.activeElement, button('확인 2번 아니요'))
+    button('확인 2번 아니요').click()
+    await nextTick()
+    assert.equal(accepted, 0)
+    assert.equal(root.querySelector('[role="alertdialog"]'), null)
+    controls.showResult({ message: '삭제할까요?', needsConfirm: true }, () => { accepted++ })
+    await nextTick()
+    button('확인 1번 예, 누를게요').click()
+    button('확인 1번 예, 누를게요').click()
+    await nextTick()
+    assert.equal(accepted, 1)
+    assert.equal(root.querySelector('[role="alertdialog"]'), null)
+  })
+  await t.test('실행기 위젯 번호는 탭·더 보기·다른 것·상세 화면을 따른다', async () => {
+    const data = await collectPage({ doc: await loadFixture(t, 'easy-widgets') })
+    await mount(data)
+    const firstTab = root.querySelector('.sm-tabs button')
+    const tabNo = Number(firstTab.querySelector('.sm-action-no').textContent)
+    firstTab.click()
+    assert.equal(await controls.resolveNumber(tabNo, 'OPEN'), commands.at(-1).target)
+    const more = [...root.querySelectorAll('button')].find(el => el.textContent.includes('2개 더 보기'))
+    const moreNo = Number(more.getAttribute('aria-label').match(/^\d+/)[0])
+    assert.equal(await controls.resolveNumber(moreNo, 'READ'), undefined)
+    assert.equal(await controls.resolveNumber(moreNo, 'OPEN'), true)
+    assert.equal(root.querySelectorAll('.sm-widget-list li').length, 8)
+    const othersNo = Number(root.querySelector('.sm-others > button').getAttribute('aria-label').match(/^\d+/)[0])
+    await controls.resolveNumber(othersNo, 'OPEN')
+    const finance = [...root.querySelectorAll('.sm-category')].find(el => el.textContent.includes('증권'))
+    await controls.resolveNumber(Number(finance.querySelector('.sm-action-no').textContent), 'OPEN')
+    assert.ok(root.querySelector('.sm-detail-heading'))
+    assert.equal(await controls.resolveNumber(0, 'OPEN'), true)
+    assert.ok(root.querySelector('.sm-widget-columns'))
+  })
+  await t.test('첫 화면 검색·카드 번호와 SEARCH 명령', async () => {
+    await mount()
+    consecutive()
+    assert.equal(root.querySelectorAll('.sm-search').length, 1)
+    const input = root.querySelector('.sm-search input')
+    input.value = '주민등록등본'
+    input.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
+    button('1번 검색').click()
+    assert.deepEqual(commands, [{ action: 'SEARCH', input: 'i1', query: '주민등록등본' }])
+    input.value = '   '
+    input.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
+    button('1번 검색').click()
+    assert.equal(commands.length, 1)
+  })
+  await t.test('카드는 명령 없이 상세로 이동하고 9개 뒤 더 보기, 0번으로 돌아온다', async () => {
+    await mount()
+    await choose('자주 쓰는 서비스')
+    assert.deepEqual(commands, [])
+    assert.equal(root.querySelectorAll('.sm-action').length, 9)
+    consecutive()
+    button('1번 서비스 2').click()
+    assert.deepEqual(commands, [{ action: 'OPEN', target: 'a2' }])
+    root.querySelector('.sm-more').click()
+    await nextTick()
+    assert.equal(root.querySelectorAll('.sm-action').length, 15)
+    consecutive()
+    button('0번 처음으로').click()
+    await nextTick()
+    await choose('자주 쓰는 서비스')
+    assert.equal(root.querySelectorAll('.sm-action').length, 15)
+  })
+  await t.test('재수집은 상세·펼침·포커스·스크롤을 유지하고 주소 변경은 초기화한다', async () => {
+    const data = page()
+    data.meta.pageUrl = 'https://example.test/a?q=1'
+    await mount(data)
+    await choose('자주 쓰는 서비스')
+    root.querySelector('.sm-more').click()
+    await nextTick()
+    const active = button('1번 서비스 2')
+    active.focus()
+    root.querySelector('.sm-easy').scrollTop = 123
+    Object.assign(app._instance.props, structuredClone(data))
+    await nextTick()
+    assert.equal(root.querySelectorAll('.sm-action').length, 15)
+    assert.equal(dom.window.document.activeElement, active)
+    assert.equal(root.querySelector('.sm-easy').scrollTop, 123)
+    app._instance.props.meta = { ...data.meta, pageUrl: 'https://example.test/a?q=2' }
+    await nextTick()
+    assert.ok(root.querySelector('.sm-category'))
+    await choose('자주 쓰는 서비스')
+    assert.equal(root.querySelectorAll('.sm-action').length, 9)
+    app._instance.props.meta = { ...data.meta, pageUrl: 'https://example.test/a?q=2', sections: [] }
+    await nextTick()
+    assert.ok(root.querySelector('.sm-category'))
+  })
+  await t.test('기사 제목 전체와 6개 표시, READ·OPEN은 원래 ID를 쓴다', async () => {
+    const data = page()
+    data.model.inputs = []
+    data.model.actions[0].label = '길고 긴 기사 제목 '.repeat(20)
+    data.meta.sections[0].kind = 'articles'
+    await mount(data)
+    await choose('자주 쓰는 서비스')
+    assert.equal(root.querySelectorAll('.sm-article-card').length, 6)
+    assert.equal(root.querySelector('.sm-action-label').textContent, data.model.actions[0].label)
+    root.querySelector('.sm-article-read').click()
+    root.querySelector('.sm-article-open').click()
+    assert.deepEqual(commands, [{ action: 'READ', target: 'a1' }, { action: 'OPEN', target: 'a1' }])
+    assert.equal(root.querySelector('button button'), null)
+  })
+  await t.test('메뉴는 마지막 카드 상세에 표시하고 페이지 글·입력칸은 별도 카드다', async () => {
+    const data = page()
+    data.model.inputs.push({ id: 'i2', label: '비밀번호', kind: 'password', sensitive: true, value: '절대 노출 금지' })
+    await mount(data)
+    assert.equal(root.querySelector('.sm-category:last-child strong').textContent, '사이트 메뉴')
+    await choose('입력칸')
+    assert.match(root.textContent, /원래 화면에서 직접 입력/)
+    assert.doesNotMatch(root.textContent, /절대 노출 금지/)
+    button('0번 처음으로').click()
+    await nextTick()
+    await choose('사이트 메뉴')
+    button('1번 사이트 처음으로').click()
+    assert.deepEqual(commands, [{ action: 'OPEN', target: 'n1' }])
+  })
+  await t.test('팝업 중복 제거·목록 설명·가림 처리와 요약 표시를 유지한다', async child => {
+    const doc = await loadFixture(child, 'easy-dialogs')
+    await mount(await collectPage({ doc }))
+    const popup = root.querySelector('.sm-dialog-card')
+    assert.equal(popup.querySelectorAll('.sm-action').length, 6)
+    assert.match(popup.textContent, /작업 일정: 수요일 저녁부터 목요일 아침까지/)
+    assert.doesNotMatch(root.textContent, /숨은 글자|보조 장식|읽으면 안 되는 값/)
+    consecutive()
+    const summaryDoc = await loadFixture(child, 'easy-summary')
+    await mount(await collectPage({ doc: summaryDoc }))
+    assert.match(root.querySelector('.sm-summary-card p').textContent, /^방문하실 때 필요한 서류/)
+    assert.doesNotMatch(root.querySelector('.sm-summary-card').textContent, /AI 요약|머리말|꼬리말/)
+  })
+  await t.test('팔레트 대비와 이미지 오류 대체, 선택 탭과 OPEN', async () => {
+    const data = page()
+    data.model.inputs = []
+    data.meta.shortcuts = ['a1', 'a2', 'a3', 'a4']
+    data.meta.icons = { a1: { type: 'image', src: 'https://example.test/icon.png' } }
+    data.meta.sections[0].tabIds = ['a5', 'a6']
+    data.meta.selectedTabs = ['a5']
+    data.meta.palette = { page: '#f2f4f7', card: '#ffffff', ink: '#2c2e33', accent: '#fee500', accent2: '#0066ff' }
+    await mount(data)
+    const style = root.querySelector('.sm-easy').style
+    assert.ok(contrastRatio(style.getPropertyValue('--sm-accent'), style.getPropertyValue('--sm-accent-text')) >= 4.5)
+    root.querySelector('.sm-icon img').dispatchEvent(new dom.window.Event('error'))
+    await nextTick()
+    assert.equal(root.querySelector('.sm-icon'), null)
+    await choose('자주 쓰는 서비스')
+    assert.equal(root.querySelector('.sm-tabs button').getAttribute('aria-pressed'), 'true')
+    root.querySelector('.sm-tabs button').click()
+    assert.deepEqual(commands, [{ action: 'OPEN', target: 'a5' }])
+    consecutive()
+  })
+
+  await t.test('폭 1280·900·600과 배율 1·2에서 반응형 상태를 정한다', async () => {
+    const previousObserver = globalThis.ResizeObserver
+    let resize
+    globalThis.ResizeObserver = class {
+      constructor(callback) { resize = callback }
+      observe() {}
+      disconnect() {}
+    }
+    try {
+      for (const width of [1280, 900, 600]) {
+        await mount()
+        resize([{ contentRect: { width }, borderBoxSize: [{ inlineSize: width }] }])
+        await nextTick()
+        assert.equal(root.querySelector('.sm-easy').dataset.size, width >= 1000 ? 'wide' : width >= 650 ? 'mid' : 'narrow')
+        for (let step = 0; step < 10; step += 1) {
+          button('글자 키우기').click()
+          await nextTick()
+        }
+        assert.equal(root.querySelector('.sm-easy').dataset.size, 'narrow')
+      }
+    } finally {
+      if (previousObserver) globalThis.ResizeObserver = previousObserver
+      else delete globalThis.ResizeObserver
+    }
+  })
+
+  await t.test('위젯 목록·넘기기·관심 탭·더 보기와 T-09 상세 왕복', async () => {
+    const data = await collectPage({ doc: await loadFixture(t, 'easy-widgets') })
+    const list = data.meta.widgets.find(widget => widget.topic === 'news')
+    await mount({ ...data, interests: { mode: 'manual', topics: ['news', 'weather', 'finance'] } })
+    assert.ok(root.querySelector('.sm-widget-columns'))
+    assert.equal(root.querySelectorAll('.sm-widget-list li').length, 6)
+    assert.equal(root.querySelector('.sm-tabs button').getAttribute('aria-pressed'), 'false')
+    assert.ok(root.querySelector('.sm-tabs button').textContent.includes('뉴스'))
+    assert.equal(commands.length, 0, '관심 탭을 자동 실행하지 않는다')
+    root.querySelector('.sm-widget-list button').click()
+    const next = [...root.querySelectorAll('.sm-widget-pager button')].find(el => el.textContent.includes('다음'))
+    next.click()
+    assert.deepEqual(commands, [{ action: 'OPEN', target: list.items[0].id }, { action: 'OPEN', target: list.pager.nextId }])
+    assert.equal(root.querySelectorAll('.sm-stock-list li').length, 3)
+    const more = [...root.querySelectorAll('button')].find(el => el.textContent.includes('2개 더 보기'))
+    more.click()
+    await nextTick()
+    assert.equal(root.querySelectorAll('.sm-widget-list li').length, 8)
+    root.querySelector('.sm-others > button').click()
+    await nextTick()
+    await choose('쇼핑')
+    assert.ok(root.querySelector('.sm-detail-heading'))
+    button('0번 처음으로').click()
+    await nextTick()
+    assert.equal(root.querySelectorAll('.sm-widget-list li').length, 8)
+    assert.ok([...root.querySelectorAll('button')].every(el => el.getAttribute('aria-label')))
+    await mount(data)
+    root.querySelector('.sm-others > button').click()
+    await nextTick()
+    await choose('증권')
+    assert.ok(root.querySelector('.sm-info-card').textContent.includes('코스피'))
+    button('0번 처음으로').click()
+    await nextTick()
+    assert.ok(root.querySelector('.sm-widget-columns'))
+  })
+
+  await t.test('저장 설정은 즉시 반영하고 탭 배율은 재수집에 유지하며 로그아웃 때 초기화한다', async () => {
+    const settings = { font_scale: 1.6, high_contrast: true, default_mode: 'badge' }
+    await mount({ ...page(), settings })
+    const easy = () => root.querySelector('.sm-easy')
+    const scale = () => easy().style.getPropertyValue('--sm-scale')
+    assert.equal(scale(), '1.6')
+    assert.ok(easy().classList.contains('sm-high-contrast'))
+    assert.equal(easy().dataset.defaultMode, 'badge')
+    for (const color of ['--sm-ink', '--sm-accent']) {
+      assert.ok(contrastRatio(easy().style.getPropertyValue(color), easy().style.getPropertyValue('--sm-page')) >= 7)
+    }
+    button('글자 키우기').click()
+    await nextTick()
+    assert.equal(scale(), '1.7')
+    assert.equal(settings.font_scale, 1.6)
+    assert.equal(commands.length, 0)
+    app._instance.props.meta = { ...page().meta }
+    await nextTick()
+    assert.equal(scale(), '1.7')
+    app._instance.props.settings = { ...settings, font_scale: 1.2, high_contrast: false, default_mode: 'easy' }
+    await nextTick()
+    assert.equal(scale(), '1.2')
+    assert.equal(easy().classList.contains('sm-high-contrast'), false)
+    assert.equal(easy().dataset.defaultMode, 'easy')
+    app._instance.props.settings = null
+    await nextTick()
+    assert.equal(scale(), '1')
+    await mount({ ...page(), settings })
+    assert.equal(scale(), '1.6')
+  })
+
+  await t.test('상단 도구는 번호 없이 접근성 이름을 제공하고 배율을 1~2배로 제한한다', async () => {
+    await mount()
+    const toolbar = root.querySelector('.sm-toolbar')
+    assert.doesNotMatch(toolbar.textContent, /도구 \d/)
+    assert.ok(root.querySelector('[aria-live="polite"].sm-sr-only'))
+    for (let count = 0; count < 15; count += 1) {
+      button('글자 키우기').click()
+      await nextTick()
+    }
+    assert.equal(root.querySelector('.sm-easy').style.getPropertyValue('--sm-scale'), '2')
+    assert.equal(button('글자 키우기').disabled, true)
+    for (let count = 0; count < 15; count += 1) {
+      button('글자 줄이기').click()
+      await nextTick()
+    }
+    assert.equal(button('글자 줄이기').disabled, true)
+    button('페이지 읽어 주기').click()
+    button('원래 화면으로 돌아가기 Alt+S').click()
+    assert.deepEqual(commands, [{ action: 'SUMMARIZE' }])
+    assert.equal(closed, true)
+    assert.ok([...root.querySelectorAll('button')].every(item => item.getAttribute('aria-label')))
+  })
+})

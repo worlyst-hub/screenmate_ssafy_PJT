@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <title>가상 동네 신문</title>
+</head>
+<body>
+  <nav><a href="/local">동네</a><a href="/culture">문화</a></nav>
+  <main>
+    <h1>오늘의 동네 소식</h1>
+    <article>
+      <h2>작은 도서관이 문을 열었습니다</h2>
+      <p>새 도서관은 누구나 책을 편하게 읽을 수 있는 공간입니다.
+        <span hidden>제외숨은자식문구</span>
+        <span class="advert-inline">제외본문광고문구</span>
+      </p>
+      <a href="/news/library">기사 읽기</a>
+    </article>
+    <article>
+      <h2>공원 산책로를 정비했습니다</h2>
+      <p>새로 정비한 길에서 이웃과 함께 산책을 즐겨 보세요.</p>
+      <a href="/news/park">기사 읽기</a>
+    </article>
+    <div><small>AD</small><p>제외표시광고문구</p></div>
+    <div class="sponsor-box">제외후원문구</div>
+    <div hidden><p>제외숨은문구</p><a href="/hidden">제외숨은링크</a></div>
+    <div aria-hidden="true"><p>제외접근성숨김문구</p></div>
+    <div style="display:none"><p>제외표시없음문구</p></div>
+    <div style="visibility:hidden"><p>제외투명문구</p></div>
+    <div style="opacity:0"><p>제외불투명도문구</p></div>
+    <script>window.fixtureOnly = '제외스크립트문구'</script>
+    <style>.fixture-only::before { content: '제외스타일문구'; }</style>
+    <noscript>제외대체문구</noscript>
+    <template><p>제외템플릿문구</p></template>
+    <svg><text>제외벡터문구</text></svg>
+    <iframe title="제외외부문구"></iframe>
+    <canvas>제외캔버스문구</canvas>
+  </main>
+  <aside class="cookie-consent"><p>제외쿠키문구</p><button>제외동의버튼</button></aside>
+  <div id="screenmate-root"><p>제외확장문구</p><button>제외확장버튼</button></div>
+</body>
+</html>

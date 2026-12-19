@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <title>가상 신청 양식</title>
+</head>
+<body>
+  <main>
+    <h1>서비스 신청</h1>
+    <p>연락처 010-1234-5678, abc@example.com, 확인 번호 900101-1234567,
+      카드 모양 1234-5678-9012-3456은 공개하지 않습니다.</p>
+    <form action="/find">
+      <label for="find">서비스 검색</label>
+      <input id="find" name="query" placeholder="검색할 서비스" value="제외검색입력값">
+      <button id="find-submit">찾기</button>
+    </form>
+    <form action="/apply">
+      <label for="password">비밀번호</label>
+      <input id="password" type="password" value="secret123">
+      <label for="card-number">카드번호</label>
+      <input id="card-number" name="card" autocomplete="cc-number" value="1234567890123456">
+      <label>신청자 이름 <input name="applicant" value="제외이름입력값"></label>
+      <input id="resident" name="주민" aria-label="본인 확인 번호">
+      <input id="account" name="계좌" placeholder="계좌 확인">
+      <input id="security" autocomplete="section-payment cc-csc" title="보안 코드">
+      <input type="email" name="email" aria-label="이메일">
+      <input type="tel" name="phone" placeholder="전화번호">
+      <input type="number" name="count" title="수량">
+      <input type="url" name="website" title="홈페이지">
+      <label for="memo">신청 메모</label>
+      <textarea id="memo">제외메모입력값</textarea>
+      <label for="region">지역</label>
+      <select id="region"><option>제외선택입력값</option></select>
+      <input type="hidden" name="token" value="제외숨은입력값">
+      <input type="submit" value="신청 제출">
+      <input type="reset" value="다시 작성">
+    </form>
+  </main>
+</body>
+</html>

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"><title>가상 배치 연습장</title></head>
+<body>
+  <header>
+    <a href="/home">연습장 처음</a><button>화면 크기</button>
+    <form><input id="header-search" type="search" aria-label="머리말 검색"><button id="header-submit" type="submit">머리말 찾기</button></form>
+  </header>
+  <div role="banner"><a href="/banner">머리말 링크</a><button>머리말 도구</button></div>
+  <nav><a href="/menu">전체 메뉴</a><button>메뉴 설정</button></nav>
+  <div role="navigation"><a href="/navigation">이동 메뉴</a><button>이동 도구</button></div>
+  <a href="#content">본문 바로가기</a>
+  <a class="skip-link" href="#content">주요 내용</a>
+  <main id="content">
+    <h1>가상 이용 안내</h1>
+    <button aria-haspopup="menu">선택 메뉴</button>
+    <button aria-expanded="false">도구 펼치기</button>
+    <section aria-label="바깥 이름">
+      <h2>주민 서비스</h2>
+      <button id="outer-first">방문 예약</button>
+      <section><h3>서류 서비스</h3><button id="inner">서류 안내</button></section>
+      <button id="outer-last">예약 확인</button>
+    </section>
+    <form>
+      <label for="body-search">자료 검색</label>
+      <input id="body-search" type="search">
+      <button id="search-button" type="submit">찾기</button>
+    </form>
+    <section><h2>생활 서비스</h2><a id="last" href="/life">생활 안내</a></section>
+  </main>
+  <footer><a href="/footer">꼬리말 링크</a><button>꼬리말 도구</button></footer>
+  <div role="contentinfo"><a href="/info">정보 링크</a><button>정보 도구</button></div>
+  <aside role="dialog">
+    <h2>연습장 이용 알림</h2>
+    <p>다음 방문 전에 운영 시간을 확인해 주세요.</p>
+    <nav><a id="dialog-link" href="/hours">운영 시간</a></nav>
+    <button id="dialog-close">닫기</button>
+  </aside>
+</body>
+</html>

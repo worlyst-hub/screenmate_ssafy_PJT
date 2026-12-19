@@ -1,0 +1,80 @@
+import { maskText } from './mask.js'
+import { normalizeText, readVisibleText } from './label.js'
+import { isSlideBox, isSlideName } from './carousel.js'
+import { splitTopics } from './topic.js'
+
+const groupSelector = 'section, article, aside, ul, ol, [role="region"], [role="tablist"]'
+const boxSelector = `${groupSelector}, div, main, form, fieldset`
+
+function ownHeading(box, options) {
+  return Array.from(box.querySelectorAll('h2, h3, h4')).find(heading => {
+    if (!options.isVisible(heading) || isSlideName(readVisibleText(heading, options))) return false
+    // 자식 구역의 제목을 바깥 상자의 제목으로 가져오지 않는다.
+    for (let parent = heading.parentElement; parent !== box; parent = parent.parentElement) {
+      if (isSlideBox(parent, options)) return false
+      if (parent.matches(groupSelector)
+        || parent.hasAttribute('aria-label') || parent.hasAttribute('title')) return false
+    }
+    return true
+  })
+}
+
+export function groupActions(candidates, options) {
+  const descriptions = new WeakMap()
+  const describe = box => {
+    if (!descriptions.has(box)) {
+      const heading = box.tagName === 'BODY' ? null : ownHeading(box, options)
+      const title = [heading ? readVisibleText(heading, options) : '',
+        box.getAttribute('aria-label'), box.getAttribute('title')]
+        .map(normalizeText).find(name => name && !isSlideName(name)) ?? ''
+      descriptions.set(box, { title: maskText(title).slice(0, 80) })
+    }
+    return descriptions.get(box)
+  }
+  const groups = new Map()
+  for (const candidate of candidates) {
+    let box = candidate.el.parentElement
+    while (box.parentElement && box.tagName !== 'BODY') {
+      if (!isSlideBox(box, options) && box.matches(boxSelector)
+        && (box.matches(groupSelector) || describe(box).title)) break
+      box = box.parentElement
+    }
+    if (!groups.has(box)) groups.set(box, { box, ...describe(box), candidates: [] })
+    groups.get(box).candidates.push(candidate)
+  }
+  const describeGroup = group => {
+    const longLinks = group.candidates.filter(candidate => candidate.kind === 'link'
+      && Array.from(candidate.label).length >= 20)
+    const articles = longLinks.length > group.candidates.length / 2
+    const singleArticle = group.box.tagName === 'ARTICLE' && group.title
+      && group.candidates.length === 1 && group.candidates[0].kind === 'link'
+    const tabs = group.box.matches('[role="tablist"]')
+      || group.candidates.every(candidate => candidate.el.getAttribute('role') === 'tab')
+    return {
+      ...group,
+      title: group.title || (tabs ? '분류' : articles ? '기사' : '바로 가기'),
+      kind: articles ? 'articles' : singleArticle ? 'article' : 'buttons',
+    }
+  }
+  const merged = []
+  const split = Array.from(groups.values(), describeGroup).flatMap(group => splitTopics(group, (el, boundary) => {
+    for (let box = el.parentElement; box && box !== boundary; box = box.parentElement) {
+      const heading = ownHeading(box, options)
+      if (heading) return maskText(readVisibleText(heading, options)).slice(0, 80)
+    }
+    return ''
+  }))
+  for (const group of split) {
+    const previous = merged.at(-1)
+    if (previous?.title === group.title) {
+      previous.candidates.push(...group.candidates)
+      if (previous.topic !== group.topic) previous.topic = ''
+      previous.topicSplit ||= group.topicSplit
+      // 합친 뒤의 링크 비율과 개수로 카드 종류를 다시 판단한다.
+      Object.assign(previous, describeGroup(previous))
+    } else {
+      merged.push(group)
+    }
+  }
+  return merged
+}

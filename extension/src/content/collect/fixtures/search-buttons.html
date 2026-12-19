@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"><title>가상 검색창 모음</title></head>
+<body>
+  <main>
+    <h1>검색 방법 안내</h1>
+    <section>
+      <form><input id="outside" type="search" aria-label="공공 검색"></form>
+      <button id="outside-button" type="button" class="search-trigger"></button>
+    </section>
+    <section>
+      <form>
+        <input id="empty-submit" type="search" aria-label="소식 검색">
+        <button id="empty-submit-button" type="submit"><svg aria-hidden="true"></svg></button>
+      </form>
+    </section>
+    <section>
+      <div><div><input id="third-parent" type="search" aria-label="자료 검색"></div></div>
+      <button id="third-parent-button" type="button" title="자료 검색"></button>
+    </section>
+    <section>
+      <div><div><div><input id="too-far" type="search" aria-label="멀리 있는 검색"></div></div></div>
+      <button id="too-far-button" type="button" aria-label="멀리 검색"></button>
+    </section>
+    <section>
+      <div><div><input id="blocked" type="search" aria-label="사용할 수 없는 검색"></div></div>
+      <button type="button" class="search" hidden>제외숨은검색</button>
+      <button type="button" class="search" disabled>제외비활성검색</button>
+      <button type="button" class="search" aria-disabled="true">제외접근성비활성검색</button>
+      <aside class="ads"><button type="button" class="search">제외광고검색</button></aside>
+      <button type="button">관련 없는 버튼</button>
+    </section>
+    <section>
+      <form id="associated-form"><input id="associated" type="search" aria-label="연결 양식 검색"></form>
+      <div><button type="button" class="search">가까운 검색</button></div>
+    </section>
+    <button id="associated-button" type="submit" form="associated-form"></button>
+    <button id="unnamed" type="button"></button>
+  </main>
+</body>
+</html>

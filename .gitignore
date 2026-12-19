@@ -1,0 +1,33 @@
+# 비밀값
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+db.sqlite3
+media/
+
+# Node / Vite
+node_modules/
+dist/
+*.log
+
+# 확장 프로그램 패키징 결과
+*.crx
+*.pem
+*.zip
+
+# AI 에이전트 개인 설정
+CLAUDE.local.md
+.claude/settings.local.json
+AGENTS.override.md
+
+# 에디터·OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

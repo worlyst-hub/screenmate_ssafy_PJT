@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"><title>가상 넘겨 보기 연습</title></head>
+<body>
+  <main>
+    <section id="guide"><h2>생활 안내</h2>
+      <section aria-roledescription="slide" aria-label="1 / 4"><h3>첫 장</h3><a id="slide-one" href="/one">방문 안내</a></section>
+      <article class="swiper-slide" title="2 / 4"><h3>둘째 장</h3><a id="slide-two" href="/two">예약 안내</a></article>
+      <div class="slick-slide" aria-label="3 / 4"><a id="slide-three" href="/three">자료 안내</a></div>
+      <div id="last-slide" role="group" aria-labelledby="slide-count"><span id="slide-count">4 / 4</span><a id="slide-four" href="/four">신청 안내</a></div>
+      <button class="carousel-control">이전</button><button class="carousel-control">다음</button>
+      <button class="carousel-control">이전페이지 보기</button><button class="carousel-control">다음 목록 보기</button>
+      <button class="carousel-control">Previous</button><button class="carousel-control">Next slide</button>
+      <button class="carousel-control">Previous page</button><button class="carousel-control">Next list</button>
+      <button class="carousel-control swiper-button-prev" aria-label="앞 장 이동"></button>
+      <button class="carousel-control swiper-button-next" aria-label="뒤 장 이동"></button>
+      <button class="carousel-control slick-prev">앞으로</button><button class="carousel-control slick-next">뒤로</button>
+      <button class="carousel-control" aria-controls="missing last-slide">다른 장으로 이동</button>
+      <a id="keep-next" href="/next-guide">다음 신청 안내</a>
+      <button id="keep-controls" aria-controls="regular-info">설명 표시</button>
+      <div id="regular-info">일반 설명</div>
+    </section>
+    <section aria-label="7 / 9" title="유용한 자료"><h2>7 / 9</h2><button id="numeric-title">자료 받기</button></section>
+    <section title="8 / 9"><button id="numeric-fallback">안내 받기</button></section>
+    <section><h2>다른 안내</h2><div role="group" aria-label="1 / 2" title="첫 장"><button id="numeric-group">방문 시간</button></div></section>
+  </main>
+</body>
+</html>

@@ -18,4 +18,6 @@ urlpatterns = [
     path("api/", include("assist.urls")),
     path("api/", include("lexicon.urls")),
     path("api/", include("remote.urls")),
+    path("api/", include("community.urls")),
+    path("api/", include("recommend.urls")),
 ]

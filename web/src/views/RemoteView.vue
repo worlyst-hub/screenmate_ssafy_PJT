@@ -1,0 +1,338 @@
+<script setup>
+import { onUnmounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
+import client from '../api/client.js'
+import { useAuthStore } from '../stores/auth.js'
+import { encodeWav } from '../../../extension/src/shared/encode-wav.js'
+
+const code = useRoute().params.code
+const auth = useAuthStore()
+const username = ref('')
+const password = ref('')
+const dictatedText = ref('')
+const session = ref(null)
+const status = ref('')
+const busy = ref(false)
+const recording = ref(false)
+const query = ref('')
+const answer = ref('')
+const answerError = ref('')
+let answerRevision = 0
+let audioRevision = 0
+let audioUrl
+let player
+const answering = ref(false)
+const results = ref([])
+let phoneToken
+let recorder
+let stream
+let timer
+let pollTimer
+let generation = 0
+const endpoint = '/voice-sessions/'
+const base = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
+
+function message(error, fallback) {
+  return error.response?.data?.detail || error.message || fallback
+}
+
+async function phoneRequest(path, options) {
+  const response = await fetch(base + endpoint + path, { ...options, signal: AbortSignal.timeout(20000) })
+  const data = await response.json()
+  if (!response.ok) throw new Error(data.detail || '휴대폰을 연결할 수 없어요.')
+  return data
+}
+
+async function close() {
+  ++generation
+  clearTimeout(pollTimer)
+  const id = session.value?.id
+  session.value = null
+  if (id) await client.delete(endpoint + id + '/').catch(() => {})
+}
+
+async function signIn() {
+  busy.value = true
+  try {
+    await auth.login(username.value, password.value)
+    status.value = '로그인했어요. 연결 QR을 만들 수 있어요.'
+  } catch {
+    status.value = '로그인하지 못했어요. 계정과 비밀번호를 확인해 주세요.'
+  } finally {
+    password.value = ''
+    busy.value = false
+  }
+}
+
+async function sendDictation() {
+  busy.value = true
+  try {
+    await phoneRequest(session.value.id + '/utterances/', {
+      method: 'POST', body: JSON.stringify({ text: dictatedText.value }),
+      headers: { 'Content-Type': 'application/json', 'X-ScreenMate-Phone-Token': phoneToken },
+    })
+    dictatedText.value = ''
+    status.value = 'PC에 보냈어요.'
+  } catch (error) {
+    status.value = error.message
+  } finally {
+    busy.value = false
+  }
+}
+
+
+async function create() {
+  busy.value = true
+  await close()
+  const current = generation
+  try {
+    const { data } = await client.post(endpoint)
+    if (current !== generation) {
+      await client.delete(endpoint + data.id + '/').catch(() => {})
+      return
+    }
+    session.value = data
+    status.value = '휴대폰 기본 카메라로 QR에 비춰 주세요.'
+    poll(data.id, 0, current)
+  } catch (error) {
+    status.value = message(error, 'QR을 만들 수 없어요.')
+  } finally {
+    busy.value = false
+  }
+}
+
+async function poll(id, after, current) {
+  try {
+    const { data } = await client.get(endpoint + id + '/utterances/', { params: { after }, timeout: 10000 })
+    if (current !== generation) return
+    if (!after) status.value = data.status === 'connected' ? '휴대폰이 연결됐어요. 휴대폰에서 말해 주세요.' : '휴대폰 기본 카메라로 QR에 비춰 주세요.'
+    if (data.items.length) {
+      const last = data.items.at(-1)
+      after = last.id
+      query.value = last.text
+      status.value = 'PC 질문 입력창에 옮겼어요.'
+      void ask()
+    }
+  } catch (error) {
+    if (current !== generation) return
+    status.value = message(error, '연결 상태를 확인할 수 없어요.')
+    if ([401, 404, 410].includes(error.response?.status)) {
+      session.value = null
+      return
+    }
+  }
+  pollTimer = setTimeout(() => poll(id, after, current), 1000)
+}
+
+function guide() {
+  if (!window.speechSynthesis || window.speechSynthesis.speaking) return
+  const line = new SpeechSynthesisUtterance('큐알이에요. 마우스를 큐알 밖으로 옮겨 주세요. 휴대폰 카메라에 큐알이 보이게 비춘 뒤, 화면에 나타나는 링크를 누르세요.')
+  line.lang = 'ko-KR'
+  window.speechSynthesis.speak(line)
+}
+
+async function ask() {
+  if (!query.value.trim()) return
+  const current = ++answerRevision
+  stopReading()
+  answerError.value = ''
+  answering.value = true
+  answer.value = ''
+  try {
+    const { data } = await client.post('/answers/', { text: query.value }, { timeout: 18000 })
+    if (current === answerRevision) answer.value = data.answer
+  } catch (error) {
+    if (current === answerRevision) answerError.value = message(error, 'AI 답변을 받지 못했어요.')
+  } finally {
+    if (current === answerRevision) answering.value = false
+  }
+}
+
+
+function stopReading() {
+  ++audioRevision
+  player?.pause()
+  player = undefined
+  if (audioUrl) URL.revokeObjectURL(audioUrl)
+  audioUrl = undefined
+}
+
+async function readAnswer() {
+  stopReading()
+  const current = audioRevision
+  try {
+    const { data } = await client.post('/speech/', { text: answer.value }, {
+      responseType: 'blob', timeout: 20000,
+    })
+    if (current !== audioRevision) return
+    audioUrl = URL.createObjectURL(data)
+    player = new Audio(audioUrl)
+    player.addEventListener('ended', stopReading, { once: true })
+    await player.play()
+  } catch {
+    if (current !== audioRevision) return
+    stopReading()
+    status.value = '답변 음성을 재생하지 못했어요.'
+  }
+}
+
+
+async function search() {
+  if (!query.value.trim()) return
+  results.value = []
+  try {
+    const { data } = await client.get('/search/', { params: { query: query.value.slice(0, 200) } })
+    results.value = data.items
+    status.value = data.items.length ? '검색 결과가 나왔어요.' : '검색 결과가 없어요.'
+  } catch (error) {
+    status.value = message(error, '검색할 수 없어요.')
+  }
+}
+
+async function pair() {
+  busy.value = true
+  try {
+    const data = await phoneRequest(encodeURIComponent(code) + '/', {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'connected' }),
+    })
+    phoneToken = data.phone_token
+    session.value = data
+    status.value = '연결됐어요. 말하기 시작을 누르세요.'
+  } catch (error) {
+    status.value = error.message
+  } finally {
+    busy.value = false
+  }
+}
+
+function releaseMicrophone() {
+  clearTimeout(timer)
+  stream?.getTracks().forEach(track => track.stop())
+  stream = null
+  recorder = null
+  recording.value = false
+}
+
+function finish() {
+  if (recorder?.state === 'recording') recorder.stop()
+}
+
+async function start() {
+  busy.value = true
+  const current = generation
+  try {
+    if (!navigator.mediaDevices?.getUserMedia) throw new Error('마이크를 쓰려면 휴대폰에서 HTTPS 주소를 열어 주세요.')
+    const microphone = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 } })
+    if (current !== generation) {
+      microphone.getTracks().forEach(track => track.stop())
+      return
+    }
+    stream = microphone
+    recorder = new MediaRecorder(stream)
+    const active = recorder
+    const chunks = []
+    active.ondataavailable = event => { if (event.data.size) chunks.push(event.data) }
+    active.onerror = () => {
+      releaseMicrophone()
+      busy.value = false
+      status.value = '녹음할 수 없어요. 다시 시도해 주세요.'
+    }
+    active.onstop = async () => {
+      if (recorder !== active) return
+      releaseMicrophone()
+      status.value = '말씀하신 내용을 글로 바꾸고 있어요.'
+      try {
+        const wav = await encodeWav(chunks, active.mimeType)
+        const form = new FormData()
+        form.append('audio', new Blob([wav], { type: 'audio/wav' }), 'speech.wav')
+        await phoneRequest(session.value.id + '/utterances/', {
+          method: 'POST', body: form, headers: { 'X-ScreenMate-Phone-Token': phoneToken },
+        })
+        status.value = 'PC에 보냈어요.'
+      } catch (error) {
+        status.value = error.message
+      } finally {
+        busy.value = false
+      }
+    }
+    active.start()
+    recording.value = true
+    status.value = '궁금한 내용을 말해 주세요.'
+    timer = setTimeout(finish, 15000)
+  } catch (error) {
+    releaseMicrophone()
+    busy.value = false
+    status.value = error.name === 'NotAllowedError' ? '휴대폰 브라우저의 마이크 권한을 허용해 주세요.' : error.message
+  }
+}
+
+onUnmounted(() => {
+  ++answerRevision
+  stopReading()
+  if (code) {
+    ++generation
+    releaseMicrophone()
+  } else {
+    void close()
+  }
+})
+</script>
+
+<template>
+  <section class="remote">
+    <template v-if="code">
+      <h1>휴대폰으로 말하기</h1>
+      <button v-if="!session" :disabled="busy" @click="pair">PC에 연결하기</button>
+      <template v-else>
+        <button :disabled="busy" @click="start">말하기 시작</button>
+        <button :disabled="!recording" @click="finish">말하기 끝내기</button>
+        <form @submit.prevent="sendDictation">
+          <label for="phone-dictation">휴대폰 키보드의 마이크로 말하기</label>
+          <input id="phone-dictation" v-model="dictatedText" maxlength="300" required>
+          <button type="submit" :disabled="busy">PC에 보내기</button>
+        </form>
+      </template>
+    </template>
+    <template v-else>
+      <h1>휴대폰 마이크로 질문하기</h1>
+      <form v-if="!auth.isLoggedIn" @submit.prevent="signIn">
+        <label for="remote-username">아이디</label>
+        <input id="remote-username" v-model="username" autocomplete="username" required>
+        <label for="remote-password">비밀번호</label>
+        <input id="remote-password" v-model="password" type="password" autocomplete="current-password" required>
+        <button type="submit" :disabled="busy">로그인</button>
+      </form>
+      <button v-if="auth.isLoggedIn" :disabled="busy" @click="create">{{ session ? '새 QR 만들기' : '연결 QR 만들기' }}</button>
+      <template v-if="session">
+        <button @click="close(); status = '연결을 종료했어요.'">연결 끊기</button>
+        <button class="qr" type="button" aria-label="휴대폰 연결 QR 안내 듣기" @mouseenter="guide" @focus="guide" @click="guide">
+          <img :src="session.qr_image" width="240" height="240" alt="휴대폰 기본 카메라로 비출 연결 QR">
+        </button>
+        <p>휴대폰 기본 카메라에 QR이 보이게 비춘 뒤 화면에 뜨는 링크를 누르세요.</p>
+      </template>
+      <form @submit.prevent="ask">
+        <label for="phone-search">궁금한 내용을 입력하거나 말해 주세요</label>
+        <input id="phone-search" v-model="query" maxlength="1000" required>
+        <button type="submit" :disabled="answering">{{ answering ? '답변을 만들고 있어요' : 'AI에게 질문하기' }}</button>
+        <button type="button" @click="search">네이버에서 검색</button>
+      </form>
+      <p v-if="answer" role="status" class="answer">{{ answer }}</p>
+      <p v-if="answerError" role="status">{{ answerError }}</p>
+      <button v-if="answer" type="button" @click="readAnswer">답변 듣기</button>
+      <button v-if="answer" type="button" @click="stopReading">읽기 멈추기</button>
+      <ul v-if="results.length">
+        <li v-for="item in results" :key="item.url"><a :href="item.url">{{ item.title }}</a><p>{{ item.description }}</p></li>
+      </ul>
+    </template>
+    <p role="status">{{ status }}</p>
+  </section>
+</template>
+
+<style scoped>
+.remote { max-width: 48rem; margin: 2rem auto; padding: 1rem; font-size: 1.25rem; }
+button, input { font: inherit; min-height: 48px; margin: .25rem; }
+.qr { display: block; padding: .5rem; background: white; border: 2px solid #252525; }
+.qr img { display: block; }
+.answer { white-space: pre-wrap; }
+:focus-visible { outline: 3px solid #0058b0; outline-offset: 3px; }
+</style>

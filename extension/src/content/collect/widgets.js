@@ -1,0 +1,150 @@
+import { getLabel, readVisibleText } from './label.js'
+import { maskText } from './mask.js'
+import { isSlideBox } from './carousel.js'
+
+const prevName = /^(?:이전|prev(?:ious)?|◀)(?:\s*(?:페이지|목록|슬라이드|page|slide|보기))*$/i
+const nextName = /^(?:다음|next|▶)(?:\s*(?:페이지|목록|슬라이드|page|slide|보기))*$/i
+
+// 기존 화면에서 숨긴 넘기기 조작은 위젯 안에서만 다시 사용한다.
+export function collectWidgets({ doc, groups, sections, info, options, tag, sensitiveElements = [] }) {
+  const read = el => maskText(readVisibleText(el, options))
+  const safe = el => options.isVisible(el)
+    && !el.closest('dialog, [role="dialog"], [aria-modal="true"]')
+    && !sensitiveElements.some(input => el.contains(input))
+  const controls = box => [...box.querySelectorAll('button, [role="button"]')]
+    .filter(el => safe(el) && !el.matches(':disabled, [disabled], [aria-disabled="true"]'))
+  const pagerFor = box => {
+    const buttons = controls(box)
+    const named = (el, pattern) => [getLabel(el, options), el.getAttribute('aria-label')].some(name => pattern.test(name || ''))
+    const previous = buttons.find(el => named(el, prevName))
+    const next = buttons.find(el => named(el, nextName))
+    if (!previous && !next) return null
+    const count = read(box).match(/\b(\d+)\s*\/\s*(\d+)\b/)
+    const valid = previous && next && count && +count[1] > 0 && +count[1] <= +count[2]
+    return { prevId: previous ? tag(previous, 'a') : null, nextId: next ? tag(next, 'a') : null,
+      current: valid ? +count[1] : null, total: valid ? +count[2] : null }
+  }
+  const widgets = []
+  const seen = new Set()
+  // 화면에는 숨겨 두고 읽기 프로그램용으로만 둔 제목(screen_out 등)도 구역 이름으로 쓴다
+  const headingText = el => read(el) || maskText((el.textContent || '').replace(/\s+/g, ' ').trim()).slice(0, 30)
+  // 옆 상자(스코어보드처럼 사진·링크가 있는 다른 구역)의 제목은 이 목록의 제목으로 보지 않는다
+  const ownHeading = (box, el) => {
+    let branch = el
+    while (branch.parentElement && branch.parentElement !== box) branch = branch.parentElement
+    return branch === el || (!branch.querySelector('img') && branch.querySelectorAll('a[href]').length <= 2)
+  }
+  const headingOf = (box, inner) => [...box.querySelectorAll('h1, h2, h3, h4, [role="heading"]')]
+    .find(el => !el.closest('dialog, [role="dialog"], [aria-modal="true"]') && !inner.contains(el) && ownHeading(box, el) && headingText(el))
+  // 목록을 감싼 상자 중 제목이 있는 가장 가까운 상자를 위젯 범위로 본다 (큰 section 하나에 여러 구역이 든 사이트 대비)
+  // 다른 구역의 제목·탭 줄까지 품은 큰 상자로 올라가면 멈추고 바로 아래 상자를 쓴다
+  const tooBig = box => box.querySelectorAll('[role="tablist"]').length > 1
+    || [...box.querySelectorAll('h1, h2, h3, h4, [role="heading"]')].filter(el => read(el)).length > 2
+  const widgetBox = parent => {
+    let box = parent
+    let previous = parent
+    for (let depth = 0; box && depth < 8; depth += 1, previous = box, box = box.parentElement) {
+      if (box === doc.body || tooBig(box)) return previous
+      if (headingOf(box, parent) || box.querySelector('[role="tablist"]')) return box
+    }
+    return previous
+  }
+  const byBox = new Map()
+  for (let index = 0; index < groups.length; index += 1) {
+    const group = groups[index]
+    const section = sections[index]
+    const ids = new Set(section.actionIds)
+    if (!safe(group.box)) continue
+    // 구역 상자 하나만 보면 옆의 글자 목록을 놓치므로 위젯 범위 상자 전체를 살핀다
+    const root = widgetBox(group.box)
+    for (const parent of [root, ...root.querySelectorAll('ul, ol, div')]) {
+      const shapes = new Map()
+      for (const child of parent.children) {
+        if (!safe(child) || child.matches('a, button, [role="tab"]')) continue
+        // 수집 개수 제한에 밀려 꼬리표가 없는 링크도 위젯 항목으로는 쓴다 (누를 때 쓰도록 꼬리표를 붙인다)
+        const links = [...child.querySelectorAll('a[href], [role="link"]')]
+          .filter(el => safe(el) && (ids.has(el.getAttribute('data-sm-id')) || !el.hasAttribute('data-sm-id')))
+        if (!links.length) continue
+        const shape = `${child.tagName}.${[...child.classList].sort().join('.')}|${[...child.children].map(el => el.tagName).join(',')}`
+        if (!shapes.has(shape)) shapes.set(shape, [])
+        shapes.get(shape).push({ child, links })
+      }
+      for (const entries of shapes.values()) {
+        // 사진 카드는 2개만 있는 경우가 많아 같은 상자의 글자 목록과 합칠 수 있게 2개부터 받는다
+        const photoCards = entries.length === 2 && entries.every(({ child }) => child.querySelector('img'))
+        if (entries.length < 3 && !photoCards) continue
+        const items = entries.map(({ child, links }) => {
+          const link = links.sort((a, b) => read(b).length - read(a).length)[0]
+          const source = [...child.querySelectorAll('*')].filter(el => safe(el)
+            && !el.closest('a, [role="link"]') && !el.children.length)
+            .map(read).find(text => text.length >= 2 && text.length <= 12 && /[가-힣a-z]/i.test(text)
+              && !/^\d+\s*(?:초|분|시간|일|개월|년)\s*전$/.test(text)) || ''
+          const photo = [...child.querySelectorAll('img')].find(el => {
+            if (!safe(el)) return false
+            const rect = el.getBoundingClientRect()
+            return rect.width >= 60 && rect.height > 1 && el.getAttribute('width') !== '1'
+              && el.getAttribute('height') !== '1' && /^https?:\/\//i.test(el.currentSrc || el.src)
+          })
+          if (!link.hasAttribute('data-sm-id')) tag(link, 'a')
+          return { id: link.getAttribute('data-sm-id'), title: read(link) || maskText(getLabel(link, options)),
+            source, image: photo ? photo.currentSrc || photo.src : null }
+        }).filter(item => !seen.has(item.id))
+        if (items.length < (photoCards ? 2 : 3)) continue
+        items.forEach(item => seen.add(item.id))
+        const box = widgetBox(parent)
+        if (!byBox.has(box)) byBox.set(box, { box, parent, section, items: [],
+          top: parent.getBoundingClientRect().top + (doc.defaultView?.scrollY ?? 0) })
+        byBox.get(box).items.push(...items)
+      }
+    }
+  }
+  // 같은 상자 안의 사진 목록과 글자 목록은 한 위젯으로 합친다. 사진·출처가 있는 항목이 3개 이상이어야 기사·글 목록으로 본다.
+  for (const { box, parent, section, items, top } of byBox.values()) {
+    if (items.length < 3 || items.filter(item => item.image || item.source).length < 2) continue
+    // 제목이 모두 같은 목록(LIVE·LIVE·LIVE 같은 표시)은 기사·글 목록이 아니다
+    if (new Set(items.map(item => item.title)).size < 3) continue
+    const boxIds = new Set([...box.querySelectorAll('[data-sm-id]')].map(el => el.getAttribute('data-sm-id')))
+    const tabIds = [...new Set(sections.flatMap(part => (part.tabIds ?? []).filter(id => boxIds.has(id))))]
+    const heading = headingOf(box, parent)
+    widgets.push({ key: items[0].id, kind: 'list', title: (heading && headingText(heading)) || section.displayTitle || section.title,
+      topic: section.topic || null, tabIds, items, pager: pagerFor(box),
+      top })
+  }
+  // 슬라이드/순위 목록은 현재 보이는 한 줄만 남긴다.
+  for (const box of doc.querySelectorAll('section, aside, [role="region"]')) {
+    if (!safe(box)) continue
+    const lines = [...box.querySelectorAll('li, [aria-roledescription="slide"], .swiper-slide, [role="group"]')]
+      .filter(el => safe(el) && (el.matches('li') || isSlideBox(el, options)))
+      .map(el => ({ el, match: /^\d+\s*\//.test(read(el)) ? null
+        : read(el).match(/^(\d{1,2})\s*(?:위\s*)?\s+(.{2,60})$/) }))
+      .filter(item => item.match && +item.match[1] >= 1 && +item.match[1] <= 20)
+    if (!lines.length || (lines.length === 1 && !isSlideBox(lines[0].el, options))) continue
+    const { el, match } = lines[0]
+    const link = el.querySelector('[data-sm-id]')
+    const key = link?.getAttribute('data-sm-id') || `rank-${widgets.length}`
+    widgets.push({ key, kind: 'rank', title: '실시간', topic: null, tabIds: [],
+      rank: { no: +match[1], text: match[2], nextId: pagerFor(box)?.nextId || null } })
+  }
+  for (const [index, item] of info.entries()) {
+    const text = item.lines.join(' ')
+    const base = { key: `info-${index}`, sectionKey: item.section, title: item.title, topic: null, tabIds: [], text }
+    const temp = text.match(/-?\d+(?:\.\d)?\s*°(?:C)?/)
+    if (temp) {
+      const state = text.match(/(?:^|\s)(맑음|흐림|구름\s*많음|구름|비|눈)(?=\s|$)/)?.[1] || ''
+      const high = text.match(/최고\s*(-?\d+(?:\.\d)?\s*°)/)?.[1] || ''
+      const low = text.match(/최저\s*(-?\d+(?:\.\d)?\s*°)/)?.[1] || ''
+      const extra = [...text.matchAll(/(?:초)?미세먼지\s*(?:매우\s*나쁨|나쁨|보통|좋음)/g)].map(match => match[0]).join(' · ')
+      // 위치를 추측해 지우지 않고 허용한 기상 정보만 남긴다.
+      widgets.push({ ...base, kind: 'weather', title: '날씨', topic: 'weather',
+        text: [temp[0], state, high && `최고 ${high}`, low && `최저 ${low}`, extra].filter(Boolean).join(' · '),
+        weather: state ? { temp: temp[0], state, high, low, extra } : null })
+      continue
+    }
+    const stock = [...text.replace(item.title, '').matchAll(/([가-힣A-Za-z][가-힣A-Za-z\d ]*?)\s+([\d,]+(?:\.\d+)?)\s*([▲▼+−-]|상승|하락)?\s*(\d+(?:\.\d+)?%)/g)]
+      .map(match => ({ name: match[1].trim(), value: match[2], change: match[4],
+        dir: /▲|\+|상승/.test(match[3] || '') ? 'up' : /▼|−|-|하락/.test(match[3] || '') ? 'down' : null }))
+    widgets.push(stock.length >= 2 ? { ...base, kind: 'stock', topic: 'finance', stock }
+      : { ...base, kind: 'info' })
+  }
+  return widgets
+}

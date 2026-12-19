@@ -1,0 +1,18 @@
+{
+  "url": "https://service.example.go.kr/pension",
+  "title": "기초연금 안내",
+  "content_hash": "service-example-001",
+  "captured_at": "2026-12-11T09:00:00+09:00",
+  "blocks": [
+    { "id": "b1", "type": "heading", "level": 1, "text": "기초연금 신청 안내" },
+    { "id": "b2", "type": "paragraph", "text": "신청 전에 필요한 서류를 확인하세요." },
+    { "id": "b3", "type": "list", "items": ["신분증", "통장 사본"] },
+    { "id": "b4", "type": "table", "rows": [["구분", "안내"], ["신청", "주민센터 문의"]] }
+  ],
+  "actions": [
+    { "id": "a1", "no": 1, "kind": "button", "label": "필요한 서류 보기" },
+    { "id": "a2", "no": 2, "kind": "link", "label": "신청 방법 보기" }
+  ],
+  "inputs": [{ "id": "i1", "kind": "search", "label": "서비스 검색", "submit_id": "a3" }],
+  "nav": [{ "id": "n1", "label": "복지서비스" }]
+}
