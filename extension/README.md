@@ -23,3 +23,32 @@ Chrome의 `chrome://extensions`에서 개발자 모드를 켠 뒤 **압축해제
 열린 모든 탭은 설정 변경을 즉시 받고, 오버레이의 가−/가+는 해당 탭에서만 적용합니다. 다시 열면 서버에서 받은 배율을 씁니다. 고대비는 검정·흰색·노랑을 사용합니다. **결과 메모:** `default_mode: 'badge'`는 읽어 두지만 번호 표시 화면이 아직 없어 쉬운 화면을 표시합니다.
 
 오프라인 확인: 저장소 루트에서 `node --test extension/src/`, `extension/`과 `web/`에서 각각 `npm run build`. Chrome에서 실제 ID·여러 탭 즉시 반영·커뮤니티 설정 적용·서버 중지 후 캐시 사용은 별도 확인이 필요합니다.
+
+## 이용 기록과 많이 쓰는 기능 (T-16)
+
+쉬운 화면을 열면 content가 입력칸을 제외한 버튼·짧은 링크 최대 200개를 `RECOMMEND`로 보내고, background가 기존 `postAssist()`로 `/api/function-recommendations/`를 호출합니다. 로그인하지 않아도 추천을 받을 수 있으며, 응답 전체를 3초로 제한하고 같은 주소·버튼 목록의 응답과 진행 중 요청을 탭별로 1분간 재사용합니다. 실패 응답도 잠시 재사용해 서버가 꺼졌을 때 반복 요청을 막습니다. 계정 변경·탭 닫힘 때 캐시를 비웁니다. 결과는 검색창 아래 **★ 많이 쓰는 기능**과 이유 한 줄로 표시하고, 실패·빈 결과·사라진 대상이면 추천 칸을 숨깁니다. 원래 화면은 추천을 기다리지 않고 표시됩니다.
+
+쉬운 화면·메뉴·음성·폰의 `OPEN`은 기존 실행기를 통과해 성공한 경우에만 `ACTION_LOG`로 `/api/action-logs/`에 기록됩니다. 로그인 토큰이 없으면 서버에 기록 요청을 보내지 않습니다. 확인 대기·취소·실패, 입력칸과 민감 대상은 기록하지 않으며 주소는 `location.origin + location.pathname`, 라벨은 최대 100자만 보냅니다. 입력값·본문·쿼리·해시는 보내지 않고 요청 정보도 로그에 남기지 않습니다. ★ 버튼을 직접 눌렀을 때만 `was_recommended: true`이며, 확인이 필요한 기능도 승인 후 같은 표시를 유지합니다. 주제는 서버의 14개 단어로 맞춥니다(`entertain/enter/star → entertainment`, `stock → finance`, `shop/store → shopping`, `cafe → community`). 서버 관심사 `entertainment`는 연예 탭 정렬에도 반영됩니다.
+
+추천 상태와 클릭 출처는 `content/recommend.js`에서 관리합니다. 기존 `PageModel`·`Command` 형식은 그대로이며, 첫 화면에서 이미 표시한 대상의 번호는 재사용하고 새 추천 대상은 기존 화면 번호 뒤에 배정합니다. 상세 화면에서는 추천 번호를 해제합니다. 고대비·글자 배율을 함께 따르며 버튼의 접근성 이름에는 번호·기능 이름·추천 이유가 들어갑니다.
+
+1차 수정: 수집한 `meta`의 위젯·구역 탭과 페이지·순위 넘김 버튼은 추천 후보에서 제외하고 메일 같은 바로 가기는 유지합니다. 위젯 화면의 추천 칸은 그리드 한 줄 전체를 차지하며, 넓은 화면의 관심사 줄은 검색창 옆에 둡니다. 검색창은 추천 칸 높이만큼 늘어나지 않고, 추천 버튼은 넓은 화면에서 자동 줄바꿈하며 좁은 화면에서는 한 줄에 하나씩 표시합니다. 일반 홈도 검색창 다음의 추천 칸에 같은 버튼 배치를 적용합니다.
+
+공동 메시지 변경(팀원 2 리뷰 필요): 기존 종류·함수는 유지하고 두 종류만 뒤에 추가했습니다. 향후 PR 설명에 아래 변경 전/후를 포함하며, SKETCH 4-4 반영은 리뷰 후 별도로 진행합니다.
+
+변경 전:
+```json
+["PAGE_PARSED","RUN_COMMAND","COMMAND_RESULT","SPEECH_TEXT","SPEAK","OVERLAY_TOGGLE","SET_MODE","PHONE_PAIR","PHONE_STATUS","SETTINGS_UPDATED"]
+```
+
+변경 후:
+```json
+["PAGE_PARSED","RUN_COMMAND","COMMAND_RESULT","SPEECH_TEXT","SPEAK","OVERLAY_TOGGLE","SET_MODE","PHONE_PAIR","PHONE_STATUS","SETTINGS_UPDATED","ACTION_LOG","RECOMMEND"]
+```
+
+| 메시지 | content → background payload | background 응답 |
+|---|---|---|
+| `ACTION_LOG` | `{ "url": "https://www.daum.net/", "action_label": "통합검색", "topic": "news", "was_recommended": true }` | `{ "ok": true }`, 비로그인 `{ "ok": false, "signedIn": false }`, 실패 `{ "ok": false }` |
+| `RECOMMEND` | `{ "url": "https://plus.gov.kr/", "actions": [{ "id": "a3", "no": 3, "label": "통합검색", "kind": "button" }] }` | `{ "ok": true, "items": [{ "id": "a3", "label": "통합검색", "reason": "이 페이지 이용자 90%가 누른 기능이에요" }] }`, 실패 `{ "ok": false }` |
+
+T-16 1차 수정 오프라인 확인: `node --test extension/src/` **159개 통과**, `extension/`에서 `npm.cmd run build` 성공. 기존 설치 패키지만 사용했으며 추가 패키지·설치는 없습니다. 빌드의 `api.js` 정적·동적 import 중복 안내는 청크 분리가 되지 않는다는 경고이며 빌드는 성공합니다. 이번 수정의 Chrome 시각 확인과 Django 실연동 재확인은 실행하지 않았습니다.

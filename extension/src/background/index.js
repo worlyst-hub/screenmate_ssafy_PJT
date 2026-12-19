@@ -1,4 +1,5 @@
 import './sync.js'
+import './recommend.js'
 import { MESSAGE_TYPES, receiveMessage, sendMessage, sendToTab } from '../shared/messages.js'
 import { validatePageModel } from '../shared/schema.js'
 import { assistRequest, postAssist } from './api.js'

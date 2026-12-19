@@ -7,12 +7,14 @@ import RankWidget from './RankWidget.vue'
 import WeatherWidget from './WeatherWidget.vue'
 import StockWidget from './StockWidget.vue'
 import OthersRow from './OthersRow.vue'
+import RecommendRow from './RecommendRow.vue'
 defineProps({ view: Object })
 defineEmits(['open', 'command', 'select', 'expand', 'others'])
 </script>
 <template>
   <div class="sm-widget-head">
     <SearchBar v-if="view.search" :search="view.search" @command="$emit('command', $event)" />
+    <RecommendRow :numbers="view.numbers" @command="$emit('command', $event)" />
     <InterestBar :interest="view.interestBar" />
   </div>
   <div class="sm-widget-columns">

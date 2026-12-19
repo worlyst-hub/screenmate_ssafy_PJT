@@ -1,5 +1,5 @@
 import { buildEasyView } from './easyView.js'
-import { topicNames } from '../collect/topic.js'
+import { topicNames, toServerTopic } from '../collect/topic.js'
 
 export function buildWidgetView(model, meta, { interests = null, expanded = {} } = {}) {
   const lists = (meta.widgets ?? []).filter(widget => widget.kind === 'list' && widget.items.length >= 3)
@@ -7,13 +7,13 @@ export function buildWidgetView(model, meta, { interests = null, expanded = {} }
   // 알림이 떠 있는 동안에는 기존 알림 우선 화면을 유지한다.
   if (meta.dialog?.actionIds.length || meta.dialog?.blockIds.length) return null
   const easy = buildEasyView(model, meta)
-  const topics = Array.isArray(interests?.topics) ? interests.topics.filter(topic => topicNames[topic]) : []
+  const topics = Array.isArray(interests?.topics) ? interests.topics.map(toServerTopic).filter(Boolean) : []
   const labels = topics.map(topic => topicNames[topic])
   const actions = new Map([...model.actions, ...model.nav].map(action => [action.id, {
     ...action, label: meta.labels?.[action.id] || action.label, icon: meta.icons?.[action.id],
     selected: meta.selectedTabs?.includes(action.id) ?? false,
   }]))
-  const matches = lists.filter(widget => topics.includes(widget.topic))
+  const matches = lists.filter(widget => topics.includes(toServerTopic(widget.topic)))
   const selected = matches.length ? matches.slice(0, 2) : [[...lists].sort((a, b) => (a.top ?? 0) - (b.top ?? 0))[0]]
   const numbers = []
   const numbered = (item, kind = 'action', target = item.id) => {
@@ -24,7 +24,7 @@ export function buildWidgetView(model, meta, { interests = null, expanded = {} }
   const search = easy.home.search ? { ...easy.home.search,
     submitNo: numbered({ id: easy.home.search.id }, 'search').no } : null
   const main = selected.map(widget => {
-    const interested = tab => topics.includes(tab.topic) || labels.includes(tab.label)
+    const interested = tab => topics.includes(toServerTopic(tab.topic)) || labels.includes(tab.label)
       || (topics.includes('finance') && /^(증권|금융)$/.test(tab.label))
     const tabs = widget.tabIds.filter(id => actions.has(id)).map(id => actions.get(id))
       .sort((a, b) => Number(interested(b)) - Number(interested(a)))

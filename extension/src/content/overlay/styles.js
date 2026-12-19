@@ -6,6 +6,16 @@ export const highContrastTheme = Object.freeze({
 })
 
 export const styles = `
+  .sm-recommend-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 12px; }
+  .sm-easy[data-size=narrow] .sm-recommend-grid { grid-template-columns: minmax(0, 1fr); }
+  .sm-easy .sm-recommend-action {
+    display: grid; align-content: start; gap: 8px; padding: 16px; min-width: 48px; min-height: 48px;
+    color: var(--sm-ink); background: var(--sm-card); border: 2px solid var(--sm-ink);
+    border-radius: 12px; text-align: left; font: inherit; white-space: normal; overflow-wrap: anywhere;
+  }
+  .sm-recommend-title { display: flex; align-items: center; gap: 8px; font-size: 1.1em; }
+  .sm-recommend-reason { font-size: 1em; }
+  .sm-high-contrast .sm-recommend-action { color: #fff; background: #000; border-color: #ffff00; }
   .sm-command-status, .sm-confirm {
     margin: 16px; padding: 16px; background: #fff; color: #171717;
     border: 2px solid #17337a; font-size: calc(20px * var(--sm-scale, 1));
@@ -530,6 +540,9 @@ export const styles = `
   .sm-overlay { right: 0; padding-right: 48px; }
   .sm-widget-head, .sm-widget-columns { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; margin-bottom: 24px; }
   .sm-easy[data-size=wide] .sm-widget-head, .sm-easy[data-size=wide] .sm-widget-columns { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+  .sm-widget-head { align-items: start; }
+  .sm-widget-head > .sm-recommend { grid-column: 1 / -1; min-width: 0; }
+  .sm-easy[data-size=wide] .sm-widget-head > .sm-interest { grid-column: 2; grid-row: 1; }
   .sm-widget-main, .sm-widget-side { display: grid; gap: 24px; align-content: start; min-width: 0; }
   .sm-widget, .sm-interest { min-width: 0; padding: 20px; border: 1px solid var(--sm-ink); border-radius: 16px; background: var(--sm-card); color: var(--sm-ink); }
   .sm-widget-list, .sm-stock-list { list-style: none; margin: 16px 0; padding: 0; }

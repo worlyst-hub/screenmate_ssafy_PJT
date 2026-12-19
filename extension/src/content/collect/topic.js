@@ -6,6 +6,19 @@ export const topicNames = {
   music: '음악', movie: '영화', game: '게임', book: '책', health: '건강',
   travel: '여행', job: '일자리', land: '부동산', realestate: '부동산',
   auto: '자동차', car: '자동차', edu: '교육', kids: '어린이', help: '고객센터', cs: '고객센터',
+  entertainment: '연예', community: '커뮤니티', government: '공공서비스', food: '음식',
+}
+
+const serverTopics = new Set(['news', 'sports', 'entertainment', 'finance', 'shopping',
+  'blog', 'weather', 'map', 'mail', 'community', 'government', 'health', 'travel', 'food'])
+const serverAliases = new Map([
+  ['entertain', 'entertainment'], ['enter', 'entertainment'], ['star', 'entertainment'],
+  ['stock', 'finance'], ['shop', 'shopping'], ['store', 'shopping'], ['cafe', 'community'],
+])
+
+export function toServerTopic(key) {
+  const topic = serverAliases.get(key) ?? key
+  return serverTopics.has(topic) ? topic : ''
 }
 
 // 사전 단어와 같거나, 4자 이상 사전 단어로 시작하는 주소 단어를 사전 단어로 바꾼다

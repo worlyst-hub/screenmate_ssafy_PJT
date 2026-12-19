@@ -63,6 +63,7 @@ test('쉬운 화면의 실제 컴포넌트와 명령 연결', async t => {
     Object.defineProperty(globalThis, key, { configurable: true, value: key === 'window' ? dom.window : dom.window[key] })
   }
   const { createApp, nextTick } = await import('vue')
+  const { recommendationItems, isRecommendedCommand, resolveRecommendedNumber } = await import('../recommend.js')
   const { default: OverlayApp } = await import(await componentUrl(new URL('./OverlayApp.vue', import.meta.url)))
   let app
   let commands
@@ -72,6 +73,7 @@ test('쉬운 화면의 실제 컴포넌트와 명령 연결', async t => {
   const button = label => [...root.querySelectorAll('button')].find(item => item.getAttribute('aria-label') === label)
   async function mount(data = page()) {
     app?.unmount()
+    recommendationItems.value = []
     commands = []
     closed = false
     const runCommand = command => commands.push(command)
@@ -89,6 +91,7 @@ test('쉬운 화면의 실제 컴포넌트와 명령 연결', async t => {
   }
   t.after(() => {
     app?.unmount()
+    recommendationItems.value = []
     dom.window.close()
     for (const [key, descriptor] of previous) {
       if (descriptor) Object.defineProperty(globalThis, key, descriptor)
@@ -106,6 +109,62 @@ test('쉬운 화면의 실제 컴포넌트와 명령 연결', async t => {
     const numbers = [...root.querySelectorAll('.sm-action-no')].map(el => Number(el.textContent))
     assert.deepEqual(numbers, numbers.map((_, index) => index + 1))
   }
+  await t.test('홈과 위젯의 추천 칸·이유·번호·OPEN 연결과 빈 결과', async () => {
+    const basic = page()
+    basic.meta.shortcuts = ['a2']
+    const widgets = await collectPage({ doc: await loadFixture(t, 'easy-widgets') })
+    for (const data of [basic, widgets]) {
+      await mount({ ...data, settings: { high_contrast: true } })
+      assert.equal(root.querySelector('.sm-recommend'), null)
+      const existing = root.querySelector('.sm-shortcuts button, .sm-tabs button')
+      existing.click()
+      const id = commands.at(-1).target
+      const existingNo = Number(existing.querySelector('.sm-action-no').textContent)
+      recommendationItems.value = [{ id, label: '통합검색', reason: '이 페이지 이용자 90%가 누른 기능이에요' }]
+      await nextTick()
+      const row = root.querySelector('.sm-recommend')
+      assert.ok(row.textContent.includes('★ 많이 쓰는 기능'))
+      const recommended = row.querySelector('button')
+      assert.equal(recommended.getAttribute('aria-label'), `${existingNo}번 통합검색, 이 페이지 이용자 90%가 누른 기능이에요`)
+      assert.equal(root.querySelector('.sm-search').nextElementSibling, row)
+      assert.equal(resolveRecommendedNumber(existingNo), id)
+      recommended.click()
+      assert.deepEqual(commands.at(-1), { action: 'OPEN', target: id })
+      assert.equal(isRecommendedCommand(commands.at(-1)), true)
+      existing.click()
+      assert.equal(isRecommendedCommand(commands.at(-1)), false)
+      recommendationItems.value = []
+      await nextTick()
+      assert.equal(root.querySelector('.sm-recommend'), null)
+      assert.equal(resolveRecommendedNumber(existingNo), undefined)
+    }
+  })
+  await t.test('새 추천 번호는 기존 번호와 겹치지 않고 상세 화면에 남지 않는다', async () => {
+    await mount()
+    const max = Math.max(...[...root.querySelectorAll('.sm-action-no')].map(el => Number(el.textContent)))
+    recommendationItems.value = [{ id: 'a2', label: '조회', reason: '주요 기능이에요' }]
+    await nextTick()
+    const no = Number(root.querySelector('.sm-recommend .sm-action-no').textContent)
+    assert.equal(no, max + 1)
+    assert.equal(resolveRecommendedNumber(no), 'a2')
+    await choose('자주 쓰는 서비스')
+    assert.equal(root.querySelector('.sm-recommend'), null)
+    assert.equal(resolveRecommendedNumber(no), undefined)
+  })
+  await t.test('서버 관심사 entertainment가 연예 탭을 별표와 함께 맨 앞으로 옮긴다', async () => {
+    const data = await collectPage({ doc: await loadFixture(t, 'easy-widgets') })
+    const widget = data.meta.widgets.find(item => item.kind === 'list')
+    const id = widget.tabIds.at(-1)
+    data.model.actions.find(action => action.id === id).label = '연예'
+    data.meta.labels[id] = '연예'
+    widget.topic = 'entertain'
+    await mount({ ...data, interests: { mode: 'manual', topics: ['entertainment'] } })
+    const tab = root.querySelector('.sm-tabs button')
+    assert.ok(tab.textContent.includes('연예'))
+    assert.ok(tab.textContent.includes('★'))
+    tab.click()
+    assert.deepEqual(commands.at(-1), { action: 'OPEN', target: id })
+  })
   await t.test('실행기 번호표·상세 뒤로·배율과 확인 카드의 승인·취소', async child => {
     await mount()
     const searchInput = root.querySelector('.sm-search input')

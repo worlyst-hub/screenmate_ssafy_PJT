@@ -14,6 +14,7 @@ import { MESSAGE_TYPES, createMessage, receiveMessage } from '../shared/messages
 import { validatePageModel } from '../shared/schema.js'
 import { collectionSignature } from './view/easyView.js'
 import { getLabel } from './collect/label.js'
+import { createRecommendationClient, actionLogPayload, isRecommendedCommand, resolveRecommendedNumber } from './recommend.js'
 
 let stopObserving = null
 let collectionVersion = 0
@@ -26,11 +27,17 @@ let settings = null
 let settingsVersion = 0
 let overlayControls = null
 let currentModel = null
+let currentMeta = null
+const recommendations = createRecommendationClient()
 let attributeObserver = null
 let attributeTimer = null
 const storage = globalThis.chrome?.storage
 storage?.onChanged?.addListener((changes, area) => {
   if (area !== 'local') return
+  if (changes.sm_token) {
+    recommendations.clear()
+    if (isOverlayOpen()) void refreshOverlay()
+  }
   if (changes.sm_settings) {
     settingsVersion += 1
     settings = changes.sm_settings.newValue ?? null
@@ -54,7 +61,6 @@ const preferencesReady = storage?.local?.get(['sm_interests', 'sm_settings']).th
 
 async function refreshOverlay() {
   const version = ++collectionVersion
-  const startedAt = performance.now()
   try {
     await preferencesReady
     const { model, meta } = await collectPage()
@@ -63,18 +69,21 @@ async function refreshOverlay() {
       throw new Error('페이지 수집 결과 형식이 올바르지 않습니다')
     }
     currentModel = model
+    currentMeta = meta
     meta.pageUrl = location.href
     meta.interests = interests
+    void recommendations.refresh(model, meta)
     const signature = collectionSignature(model, meta)
     if (signature === previousSignature && previousAddress === location.href) return
     previousSignature = signature
     previousAddress = location.href
     updateOverlay({ model, meta })
-    const ms = (performance.now() - startedAt).toFixed(1)
-    console.info('[ScreenMate] PageModel', model, `${ms}ms`)
   } catch {
     if (!isOverlayOpen() || version !== collectionVersion) return
     updateOverlay(null)
+    currentModel = null
+    currentMeta = null
+    recommendations.clear()
     previousSignature = ''
     // 오류 객체에는 원본 페이지 내용이 들어 있을 수 있어 기록하지 않는다.
     console.warn('[ScreenMate] 페이지를 읽지 못했습니다')
@@ -111,6 +120,8 @@ function closeOverlay() {
   attributeObserver = null
   clearTimeout(attributeTimer)
   currentModel = null
+  currentMeta = null
+  recommendations.clear()
   unmountOverlay()
 }
 
@@ -123,7 +134,7 @@ const ctx = {
   runCommand: command => executeCommand(command),
   openOverlay,
   closeOverlay,
-  resolveNumber: (no, action) => overlayControls?.resolveNumber(no, action),
+  resolveNumber: (no, action) => resolveRecommendedNumber(no) ?? overlayControls?.resolveNumber(no, action),
   backToHome: () => overlayControls?.backToHome(),
   zoom: direction => overlayControls?.zoom(direction),
   refresh: refreshOverlay,
@@ -138,10 +149,14 @@ ctx.runCommand.connect = controls => {
   return () => { if (overlayControls === controls) overlayControls = null }
 }
 
-async function executeCommand(command, confirmed = false) {
+async function executeCommand(command, confirmed = false, wasRecommended = isRecommendedCommand(command)) {
   const stableCommand = { ...command }
-  if (command?.action === 'SEARCH' && !currentModel) {
-    try { currentModel = (await collectPage()).model } catch {
+  if (['SEARCH', 'OPEN'].includes(command?.action) && (!currentModel || !isOverlayOpen())) {
+    try {
+      const page = await collectPage()
+      currentModel = page.model
+      currentMeta = page.meta
+    } catch {
       return { ok: false, message: '화면을 읽지 못했어요. 다시 시도해 주세요', command }
     }
   }
@@ -158,7 +173,10 @@ async function executeCommand(command, confirmed = false) {
       return result
     }
   }
+  // 클릭이 페이지를 이동시키거나 DOM을 바꾸기 전에 기록에 필요한 정보만 보관한다.
+  const log = actionLogPayload(stableCommand, currentModel, currentMeta, document, location, wasRecommended)
   const result = await runCommand(stableCommand, { ...ctx, confirmed })
+  recommendations.log(log, result)
   if (result.needsConfirm) {
     const id = stableCommand.target ?? stableCommand.input
     const element = [...document.querySelectorAll('[data-sm-id]')].find(el => el.dataset.smId === id)
@@ -182,7 +200,7 @@ async function executeCommand(command, confirmed = false) {
         overlayControls?.showResult({ ok: false, message: '화면이 바뀌었어요. 다시 선택해 주세요' })
         return
       }
-      await executeCommand(stableCommand, true)
+      await executeCommand(stableCommand, true, wasRecommended)
     })
   } else overlayControls?.showResult(result)
   return result

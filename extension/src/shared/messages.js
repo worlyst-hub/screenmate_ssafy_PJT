@@ -9,6 +9,7 @@ export const MESSAGE_TYPES = Object.freeze({
   SPEECH_TEXT: 'SPEECH_TEXT', SPEAK: 'SPEAK', OVERLAY_TOGGLE: 'OVERLAY_TOGGLE',
   SET_MODE: 'SET_MODE', PHONE_PAIR: 'PHONE_PAIR', PHONE_STATUS: 'PHONE_STATUS',
   SETTINGS_UPDATED: 'SETTINGS_UPDATED',
+  ACTION_LOG: 'ACTION_LOG', RECOMMEND: 'RECOMMEND',
 });
 
 /** @param {string} type @param {unknown} [payload] @returns {{type:string,payload?:unknown}} */

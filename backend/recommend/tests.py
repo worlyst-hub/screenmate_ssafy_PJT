@@ -276,7 +276,7 @@ class RecommendFixtureTests(APITestCase):
     def test_fixture_users_counts_and_popular_recommendation(self):
         self.assertEqual(ActionLog.objects.count(), 60)
         self.assertEqual(set(ActionLog.objects.values_list("user_id", flat=True)), {1001, 1002, 1003})
-        actions = [{"id": "search", "no": 1, "label": "통합검색", "kind": "button"}]
+        actions = [{"id": "search", "no": 1, "label": "검색하기", "kind": "button"}]
         with patch("recommend.scoring.timezone.now", return_value=datetime(2026, 12, 19, tzinfo=dt_timezone.utc)):
             result = self.client.post(RECOMMEND_URL, {"url": "https://plus.gov.kr/", "actions": actions}, format="json")
         self.assertEqual(result.status_code, 200)
