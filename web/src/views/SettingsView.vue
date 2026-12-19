@@ -40,6 +40,7 @@ const loading = ref(true)
 const loadError = ref('')
 const saving = ref(false)
 const status = ref(route.query.welcome ? '가입했어요. 글자 크기부터 골라 볼까요?' : '')
+const showInstallLink = ref(false)
 const errors = ref({})
 const saved = ref(null)
 const form = ref(null)
@@ -56,6 +57,7 @@ const interestLoading = ref(false)
 const interestSaving = ref(false)
 const interestError = ref('')
 const interestStatus = ref('')
+const showInterestInstallLink = ref(false)
 const period = ref('all')
 const logs = ref(null)
 const logsLoading = ref(false)
@@ -112,6 +114,7 @@ async function saveInterestSelection(undo = false) {
   interestSaving.value = true
   interestError.value = ''
   interestStatus.value = ''
+  showInterestInstallLink.value = false
   // 되돌린 직후 자동 계산으로 다시 바뀌지 않도록 직접 고르기로 복원한다.
   const next = undo ? {
     mode: 'manual', topics: [...interest.value.previous_topics],
@@ -120,8 +123,10 @@ async function saveInterestSelection(undo = false) {
   try {
     const { data } = await saveInterests(next)
     fillInterest(data)
-    notifySettingsUpdated()
-    interestStatus.value = undo ? '이전 관심사로 되돌리고 직접 고르기로 저장했어요.' : '관심사를 저장했어요.'
+    const result = await notifySettingsUpdated()
+    showInterestInstallLink.value = !result.ok
+    const savedMessage = undo ? '이전 관심사로 되돌리고 직접 고르기로 저장했어요.' : '관심사를 저장했어요.'
+    interestStatus.value = `${savedMessage} ${extensionStatus(result)}`
   } catch (cause) {
     interestError.value = cause.response?.status === 400
       ? '관심사는 고정한 주제를 포함해 최대 5개까지 골라 주세요.'
@@ -195,20 +200,27 @@ async function save() {
   saving.value = true
   errors.value = {}
   status.value = ''
+  showInstallLink.value = false
   try {
     const { data } = await saveSettings(payload())
     fill(data)
     saved.value = payload()
     ui.setFontScale(data.font_scale)
     ui.setHighContrast(data.high_contrast)
-    notifySettingsUpdated()
-    status.value = '저장했어요.'
+    const result = await notifySettingsUpdated()
+    showInstallLink.value = !result.ok
+    status.value = `저장했어요. ${extensionStatus(result)}`
   } catch (cause) {
     errors.value = cause.response?.status === 400 ? cause.response.data : {}
     status.value = cause.response?.status === 400 ? '고칠 곳이 있어요. 빨간 글씨를 확인해 주세요.' : '저장하지 못했어요. 잠시 뒤 다시 해 주세요.'
   } finally {
     saving.value = false
   }
+}
+
+function extensionStatus(result) {
+  if (!result.ok) return '확장 프로그램이 설치돼 있지 않거나 꺼져 있어요.'
+  return result.signedIn ? '확장 프로그램에도 반영했어요.' : '확장 프로그램에 다시 로그인하려면 로그아웃 후 들어가 주세요.'
 }
 
 function resetToDefaults() {
@@ -248,6 +260,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
     <p>바꾼 뒤 <strong>저장하기</strong>를 누르면 확장 프로그램에도 반영돼요.</p>
 
     <p v-if="status" class="alert alert-info" role="status">{{ status }}</p>
+    <RouterLink v-if="showInstallLink" to="/install" aria-label="확장 프로그램 설치 안내">설치 안내</RouterLink>
     <div v-if="loading" role="status">설정을 불러오는 중이에요…</div>
     <div v-else-if="loadError" role="alert">
       <p>{{ loadError }}</p>
@@ -363,6 +376,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
           <button v-if="!interest" type="button" class="btn btn-outline-dark" aria-label="1 관심사 다시 불러오기" @click="loadInterests">1 ↻ 다시 불러오기</button>
         </div>
         <p v-if="interestStatus" role="status">{{ interestStatus }}</p>
+        <RouterLink v-if="showInterestInstallLink" to="/install" aria-label="확장 프로그램 설치 안내">설치 안내</RouterLink>
         <template v-if="interest">
           <fieldset :disabled="interestSaving">
             <legend>관심사를 고르는 방식</legend>

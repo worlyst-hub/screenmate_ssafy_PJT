@@ -4,6 +4,7 @@ import { styles } from './overlay/styles.js'
 
 let app = null
 const currentPage = shallowRef(undefined)
+const currentSettings = shallowRef(null)
 let previousFocus = null
 
 export function createHost() {
@@ -36,16 +37,18 @@ export function isOverlayOpen() {
   return app !== null
 }
 
-export function openOverlay(page, onClose = closeOverlay, runCommand) {
+export function openOverlay(page, onClose = closeOverlay, runCommand, settings = null) {
   if (app) return
   const { overlay } = createHost()
   overlay.hidden = false
   previousFocus = document.activeElement
   currentPage.value = page
+  currentSettings.value = settings
   app = createApp({
     render: () => h(OverlayApp, {
       model: currentPage.value === null ? null : currentPage.value?.model,
       meta: currentPage.value?.meta,
+      settings: currentSettings.value,
       onClose,
       runCommand,
     }),
@@ -56,6 +59,10 @@ export function openOverlay(page, onClose = closeOverlay, runCommand) {
 
 export function updateOverlay(page) {
   if (app) currentPage.value = page
+}
+
+export function updateOverlaySettings(settings) {
+  currentSettings.value = settings
 }
 
 export function closeOverlay() {

@@ -8,16 +8,25 @@ import DetailScreen from './DetailScreen.vue'
 import WidgetScreen from './WidgetScreen.vue'
 import { buildWidgetView } from '../view/widgetView.js'
 import ConfirmCard from './ConfirmCard.vue'
+import { highContrastTheme } from './styles.js'
 
 const props = defineProps({
   model: { type: Object, default: undefined },
   meta: { type: Object, default: undefined },
   interests: { type: Object, default: undefined },
+  settings: { type: Object, default: null },
   onClose: { type: Function, required: true },
   runCommand: { type: Function, required: true },
 })
 const root = ref(null)
 const scale = ref(1)
+// 서버 설정 변경 때만 배율을 맞춘다. 탭의 가−/가+ 조작은 저장하지 않는다.
+watch(() => props.settings, settings => {
+  const value = Number(settings?.font_scale ?? 1)
+  scale.value = Number.isFinite(value) ? Math.min(2, Math.max(1, value)) : 1
+}, { immediate: true })
+// 번호 표시 화면은 아직 없으므로 선호값을 보관하고 쉬운 화면을 표시한다.
+const defaultMode = computed(() => props.settings?.default_mode === 'badge' ? 'badge' : 'easy')
 const width = ref(1280)
 const screen = ref('home')
 const expanded = ref({})
@@ -53,6 +62,7 @@ const view = computed(() => {
   return { ...easy, screen: 'detail', numbers, detail: { ...extra, groups, hiddenCount } }
 })
 const theme = computed(() => {
+  if (props.settings?.high_contrast) return { ...highContrastTheme, '--sm-scale': scale.value }
   const palette = props.meta?.palette ?? { page: '#f7f7f8', card: '#ffffff', ink: '#2c2e33', accent: props.meta?.siteColor ?? '#17337a', accent2: '#17337a' }
   const ink = readableColor(palette.ink, [palette.page, palette.card, '#ffffff'])
   return {
@@ -155,7 +165,7 @@ const readAction = id => props.runCommand({ action: 'READ', target: id })
 </script>
 
 <template>
-  <div ref="root" class="sm-easy" :data-size="size" :style="theme">
+  <div ref="root" class="sm-easy" :class="{ 'sm-high-contrast': settings?.high_contrast }" :data-default-mode="defaultMode" :data-size="size" :style="theme">
     <TopBar :site-name="view?.header.siteName || '페이지 안내'" :scale="scale" @resize="changeScale" @read="readPage" @close="onClose" />
     <p v-if="status" class="sm-command-status" role="status">{{ status }}</p>
     <ConfirmCard v-if="confirmation" :message="confirmation.message" @accept="acceptConfirmation" @cancel="confirmation = null" />

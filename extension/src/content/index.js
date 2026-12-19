@@ -3,6 +3,7 @@ import {
   openOverlay as mountOverlay,
   closeOverlay as unmountOverlay,
   updateOverlay,
+  updateOverlaySettings,
   isOverlayOpen,
 } from './mount.js'
 import { runCommand } from './executor.js'
@@ -21,27 +22,41 @@ let previousAddress = ''
 let addressTimer = null
 let interests = null
 let interestsVersion = 0
+let settings = null
+let settingsVersion = 0
 let overlayControls = null
 let currentModel = null
 let attributeObserver = null
 let attributeTimer = null
 const storage = globalThis.chrome?.storage
 storage?.onChanged?.addListener((changes, area) => {
-  if (area !== 'local' || !changes.sm_interests) return
-  interestsVersion += 1
-  interests = changes.sm_interests.newValue ?? null
-  if (isOverlayOpen()) void refreshOverlay()
+  if (area !== 'local') return
+  if (changes.sm_settings) {
+    settingsVersion += 1
+    settings = changes.sm_settings.newValue ?? null
+    updateOverlaySettings(settings)
+  }
+  if (changes.sm_interests) {
+    interestsVersion += 1
+    interests = changes.sm_interests.newValue ?? null
+    if (isOverlayOpen()) void refreshOverlay()
+  }
 })
 const initialInterestsVersion = interestsVersion
-const interestsReady = storage?.local?.get('sm_interests').then(result => {
+const initialSettingsVersion = settingsVersion
+const preferencesReady = storage?.local?.get(['sm_interests', 'sm_settings']).then(result => {
   if (interestsVersion === initialInterestsVersion) interests = result.sm_interests ?? null
+  if (settingsVersion === initialSettingsVersion) {
+    settings = result.sm_settings ?? null
+    updateOverlaySettings(settings)
+  }
 }).catch(() => {}) ?? Promise.resolve()
 
 async function refreshOverlay() {
   const version = ++collectionVersion
   const startedAt = performance.now()
   try {
-    await interestsReady
+    await preferencesReady
     const { model, meta } = await collectPage()
     if (!isOverlayOpen() || version !== collectionVersion) return
     if (!validatePageModel(model).ok) {
@@ -68,7 +83,7 @@ async function refreshOverlay() {
 
 function openOverlay() {
   if (isOverlayOpen()) return
-  mountOverlay(undefined, closeOverlay, ctx.runCommand)
+  mountOverlay(undefined, closeOverlay, ctx.runCommand, settings)
   previousSignature = ''
   previousAddress = location.href
   addressTimer = setInterval(() => {

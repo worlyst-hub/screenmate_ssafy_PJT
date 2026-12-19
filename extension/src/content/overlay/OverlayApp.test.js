@@ -342,6 +342,37 @@ test('쉬운 화면의 실제 컴포넌트와 명령 연결', async t => {
     assert.ok(root.querySelector('.sm-widget-columns'))
   })
 
+  await t.test('저장 설정은 즉시 반영하고 탭 배율은 재수집에 유지하며 로그아웃 때 초기화한다', async () => {
+    const settings = { font_scale: 1.6, high_contrast: true, default_mode: 'badge' }
+    await mount({ ...page(), settings })
+    const easy = () => root.querySelector('.sm-easy')
+    const scale = () => easy().style.getPropertyValue('--sm-scale')
+    assert.equal(scale(), '1.6')
+    assert.ok(easy().classList.contains('sm-high-contrast'))
+    assert.equal(easy().dataset.defaultMode, 'badge')
+    for (const color of ['--sm-ink', '--sm-accent']) {
+      assert.ok(contrastRatio(easy().style.getPropertyValue(color), easy().style.getPropertyValue('--sm-page')) >= 7)
+    }
+    button('글자 키우기').click()
+    await nextTick()
+    assert.equal(scale(), '1.7')
+    assert.equal(settings.font_scale, 1.6)
+    assert.equal(commands.length, 0)
+    app._instance.props.meta = { ...page().meta }
+    await nextTick()
+    assert.equal(scale(), '1.7')
+    app._instance.props.settings = { ...settings, font_scale: 1.2, high_contrast: false, default_mode: 'easy' }
+    await nextTick()
+    assert.equal(scale(), '1.2')
+    assert.equal(easy().classList.contains('sm-high-contrast'), false)
+    assert.equal(easy().dataset.defaultMode, 'easy')
+    app._instance.props.settings = null
+    await nextTick()
+    assert.equal(scale(), '1')
+    await mount({ ...page(), settings })
+    assert.equal(scale(), '1.6')
+  })
+
   await t.test('상단 도구는 번호 없이 접근성 이름을 제공하고 배율을 1~2배로 제한한다', async () => {
     await mount()
     const toolbar = root.querySelector('.sm-toolbar')

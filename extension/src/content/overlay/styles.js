@@ -1,3 +1,10 @@
+// 검정 위 흰색 21:1, 검정 위 노랑 약 19.6:1.
+export const highContrastTheme = Object.freeze({
+  '--sm-page': '#000000', '--sm-card': '#000000', '--sm-ink': '#ffffff',
+  '--sm-accent': '#ffff00', '--sm-link': '#ffff00', '--sm-accent-text': '#000000',
+  '--sm-accent-soft': '#000000',
+})
+
 export const styles = `
   .sm-command-status, .sm-confirm {
     margin: 16px; padding: 16px; background: #fff; color: #171717;
@@ -542,4 +549,30 @@ export const styles = `
   .sm-easy .sm-widget .sm-action-no { font-size: 1em; }
   /* 오른쪽 열은 폭이 좁아 버튼을 한 줄에 하나씩 둔다 (글자가 세로로 쌓이지 않게) */
   .sm-easy .sm-widget-side .sm-action-grid { grid-template-columns: minmax(0, 1fr); }
+  .sm-overlay:has(.sm-high-contrast) { background: #000; color: #fff; }
+  .sm-high-contrast .sm-topbar,
+  .sm-high-contrast .sm-toolbar button:hover:not(:disabled),
+  .sm-high-contrast .sm-read, .sm-high-contrast .sm-read:hover:not(:disabled),
+  .sm-high-contrast .sm-detail-footer > button + button,
+  .sm-high-contrast .sm-tabs button[aria-pressed=true] {
+    background: #000; color: #ffff00; border-color: #ffff00;
+  }
+  .sm-high-contrast .sm-command-status, .sm-high-contrast .sm-confirm,
+  .sm-high-contrast .sm-hidden-note, .sm-high-contrast .sm-stock-change {
+    background: #000; color: #fff; border-color: #fff;
+  }
+  .sm-high-contrast .sm-confirm button,
+  .sm-high-contrast .sm-search .sm-action,
+  .sm-high-contrast .sm-action-no {
+    background: #ffff00; color: #000; border-color: #ffff00;
+  }
+  .sm-high-contrast .sm-search .sm-action .sm-action-no { border-color: #000; }
+  .sm-high-contrast .sm-info-card, .sm-high-contrast .sm-summary-card,
+  .sm-high-contrast .sm-input-card, .sm-high-contrast td { border-color: #fff; }
+  .sm-high-contrast input::placeholder { color: #fff; }
+  .sm-high-contrast a { color: #ffff00; }
+  .sm-easy.sm-high-contrast button:hover:not(:disabled),
+  .sm-easy.sm-high-contrast button:disabled { background: #000; color: #fff; border-color: #fff; }
+  .sm-high-contrast :focus-visible,
+  .sm-high-contrast button:focus-visible { outline: 3px solid #ffff00; outline-offset: 3px; }
 `
