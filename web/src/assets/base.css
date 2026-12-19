@@ -13,3 +13,23 @@ button { padding: .4rem .7rem; border: 2px solid #212529; border-radius: .4rem; 
 .header-links { flex: 1; }
 .brand { font-weight: 700; color: #212529; text-decoration: none; }
 .site-footer { padding-block: 1rem; border-top: 1px solid #212529; }
+
+/* 페이지 공통 (T-13) */
+.t13-page { max-width: 42rem; }
+.account-form .form-control, .settings-page .form-control { font-size: 1rem; min-height: 48px; }
+.account-form fieldset { border: 0; padding: 0; margin: 0; }
+.field-errors { color: #b02a37; font-weight: 700; font-size: 1rem; margin-top: .4rem; }
+
+/* 고대비: 설정에서 켜면 웹도 검정 배경·흰 글자·노란 링크 (대비 7:1 이상) */
+html[data-contrast="high"] body, html[data-contrast="high"] .card, html[data-contrast="high"] .confirm-panel,
+html[data-contrast="high"] .form-control, html[data-contrast="high"] .form-select, html[data-contrast="high"] button,
+html[data-contrast="high"] .btn, html[data-contrast="high"] .list-group-item, html[data-contrast="high"] .alert {
+  background: #000 !important; color: #fff !important; border-color: #fff !important;
+}
+html[data-contrast="high"] a, html[data-contrast="high"] a.btn { color: #ffeb3b !important; }
+html[data-contrast="high"] .btn-primary, html[data-contrast="high"] button[aria-pressed="true"],
+html[data-contrast="high"] [aria-selected="true"] { background: #ffeb3b !important; color: #000 !important; }
+html[data-contrast="high"] .site-header, html[data-contrast="high"] .site-footer { border-color: #fff; }
+html[data-contrast="high"] .field-errors { color: #ff9e9e; }
+html[data-contrast="high"] :focus-visible { outline-color: #ffeb3b; }
+html[data-contrast="high"] .text-muted, html[data-contrast="high"] .text-secondary { color: #e0e0e0 !important; }
