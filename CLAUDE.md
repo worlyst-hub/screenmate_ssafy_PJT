@@ -12,8 +12,12 @@
 1. **카드 확인**: `docs/tasks/T-xx.md`를 읽는다. 없으면 SKETCH.md 기준으로 카드를 만들어 사용자에게 보여 주고 확인받는다
 2. **Codex에게 구현 맡기기**: 저장소 루트에서 실행한다
    ```
-   codex exec -s workspace-write "docs/tasks/T-xx.md대로 구현해. AGENTS.md 규칙을 지키고, 완료 조건 중 인터넷 없이 되는 것만 직접 실행해서 확인해. 패키지 설치(pip install, npm install)는 하지 말고 필요한 목록만 적어. 커밋하지 마. 끝나면 바꾼 파일과 확인 결과를 요약해."
+   codex exec -s workspace-write -m gpt-6-astra -c model_reasoning_effort=medium "docs/tasks/T-xx.md대로 구현해. AGENTS.md 규칙을 지키고, 완료 조건 중 인터넷 없이 되는 것만 직접 실행해서 확인해. 패키지 설치(pip install, npm install)는 하지 말고 필요한 목록만 적어. 커밋하지 마. 끝나면 바꾼 파일과 확인 결과를 요약해."
    ```
+   - **모델 기본값은 `gpt-6-astra` + 추론 강도 `medium`** (사용자 결정, 2026-12-12). `~/.codex/config.toml`은 바꾸지 않고 명령의 `-m`·`-c`로 정한다
+     - 오타·서식·문구처럼 작은 수정 → `model_reasoning_effort=low`
+     - 여러 파일에 걸친 기능, 설계 판단이 많은 구현(DOM 수집·실행기·백엔드 앱), 수정 요청을 두 번 넘게 빠뜨릴 때 → `high`
+     - 모델을 바꿨으면 이유를 카드의 "수정 요청"이나 결과 메모에 한 줄 남긴다
    - `codex exec`는 승인을 물을 수 없어 승인이 필요한 동작은 바로 거절된다. 인터넷이 필요한 설치 명령은 샌드박스에서 막힐 수 있다
    - 그래서 **패키지 설치는 Claude가 직접 실행한다**(사용자 승인을 받고). 설치 후 다시 Codex에게 맡기거나 Claude가 완료 조건을 확인한다
 3. **검토**: `git status`·`git diff`로 바뀐 내용을 보고, 완료 조건(테스트·실행)을 Claude가 직접 다시 확인한다. AGENTS.md 규칙(과제 규정·비밀값·역할 범위)과 SKETCH.md 기준에 맞는지 본다
