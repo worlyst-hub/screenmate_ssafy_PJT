@@ -64,12 +64,14 @@ const view = computed(() => {
 const theme = computed(() => {
   if (props.settings?.high_contrast) return { ...highContrastTheme, '--sm-scale': scale.value }
   const palette = props.meta?.palette ?? { page: '#f7f7f8', card: '#ffffff', ink: '#2c2e33', accent: props.meta?.siteColor ?? '#17337a', accent2: '#17337a' }
-  const ink = readableColor(palette.ink, [palette.page, palette.card, '#ffffff'])
+  const ink = '#1F2328'
+  const accentInk = readableColor(ink, [palette.accent])
   return {
-    '--sm-scale': scale.value, '--sm-page': palette.page, '--sm-card': palette.card,
-    '--sm-ink': ink, '--sm-accent': palette.accent, '--sm-link': palette.accent2,
-    '--sm-accent-text': contrastRatio(palette.accent, ink) >= contrastRatio(palette.accent, '#ffffff') ? ink : '#ffffff',
-    '--sm-accent-soft': `color-mix(in srgb, ${palette.accent} 16%, ${palette.card})`,
+    '--sm-scale': scale.value, '--sm-page': '#F3F4F6', '--sm-card': '#ffffff',
+    '--sm-ink': ink, '--sm-accent': palette.accent,
+    '--sm-link': '#1D5FD0',
+    '--sm-accent-text': contrastRatio(palette.accent, accentInk) >= contrastRatio(palette.accent, '#ffffff') ? accentInk : '#ffffff',
+    '--sm-accent-soft': `color-mix(in srgb, ${palette.accent} 16%, #ffffff)`,
   }
 })
 const address = computed(() => props.meta?.pageUrl ?? props.model?.url)
@@ -99,7 +101,7 @@ onMounted(() => {
         return true
       }
       if (item.kind === 'search') {
-        const input = root.value.querySelector('.sm-search input')
+        const input = root.value.querySelector('.sm-page-search input')
         input?.focus()
         if (input?.value.trim()) return { action: 'SEARCH', input: item.target, query: input.value }
         return true
@@ -166,7 +168,7 @@ const readAction = id => props.runCommand({ action: 'READ', target: id })
 
 <template>
   <div ref="root" class="sm-easy" :class="{ 'sm-high-contrast': settings?.high_contrast }" :data-default-mode="defaultMode" :data-size="size" :style="theme">
-    <TopBar :site-name="view?.header.siteName || '페이지 안내'" :scale="scale" @resize="changeScale" @read="readPage" @close="onClose" />
+    <TopBar :site-name="view?.header.siteName || '페이지 안내'" :site-address="meta?.host" :scale="scale" @resize="changeScale" @read="readPage" @close="onClose" />
     <p v-if="status" class="sm-command-status" role="status">{{ status }}</p>
     <ConfirmCard v-if="confirmation" :message="confirmation.message" @accept="acceptConfirmation" @cancel="confirmation = null" />
     <div class="sm-content">

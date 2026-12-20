@@ -8,6 +8,8 @@ import { compileScript, parse } from '@vue/compiler-sfc'
 import { collectPage } from '../collect/index.js'
 import { loadFixture } from '../collect/fixture.js'
 import { contrastRatio } from '../collect/color.js'
+import { styles } from './styles.js'
+import { weatherIcon, dustSegments } from '../view/widgetView.js'
 
 const require = createRequire(import.meta.url)
 const componentModules = new Map()
@@ -106,9 +108,127 @@ test('쉬운 화면의 실제 컴포넌트와 명령 연결', async t => {
     await nextTick()
   }
   const consecutive = () => {
-    const numbers = [...root.querySelectorAll('.sm-action-no')].map(el => Number(el.textContent))
+    const numbers = [...root.querySelectorAll('.sm-action-no')].map(el => Number(el.textContent)).filter(no => no > 0)
     assert.deepEqual(numbers, numbers.map((_, index) => index + 1))
   }
+  await t.test('T-17 오프라인 위젯: 폭·배율별 검색 한 줄과 계정 버튼, 오른쪽 열 순서', async () => {
+    const style = dom.window.document.createElement('style')
+    style.textContent = styles
+    dom.window.document.head.append(style)
+    const previousObserver = globalThis.ResizeObserver
+    let resize
+    globalThis.ResizeObserver = class {
+      constructor(callback) { resize = callback }
+      observe() {}
+      disconnect() {}
+    }
+    const css = selector => dom.window.getComputedStyle(root.querySelector(selector))
+    try {
+      const data = await collectPage({ doc: await loadFixture(t, 'easy-widgets') })
+      data.meta.palette = { accent: '#fee500', accent2: '#0066ff' }
+      const accountId = data.meta.accounts[0]
+      data.meta.labels[accountId] = '카카오계정으로 로그인'
+      for (const width of [1440, 1280, 900, 650, 600, 360]) {
+        for (const scale of [1, 2]) {
+          await mount({ ...data, interests: { mode: 'manual', topics: ['news', 'weather', 'finance'] }, settings: { font_scale: scale } })
+          resize([{ contentRect: { width } }])
+          await nextTick()
+          recommendationItems.value = [{ id: accountId, label: '로그인', reason: '자주 사용하는 기능이에요' }]
+          await nextTick()
+          assert.equal(css('.sm-page-search').display, 'flex')
+          assert.equal(css('.sm-page-search').flexWrap, 'nowrap')
+          assert.equal(css('.sm-page-search input').minWidth, '0px')
+          assert.equal(css('.sm-page-search button').flexShrink, '0')
+          assert.equal(css('.sm-page-search button').width, 'auto')
+          assert.equal(root.querySelector('.sm-page-search').firstElementChild.className, 'sm-action-no')
+          assert.equal(root.querySelector('.sm-page-search input').placeholder, '검색어를 말하거나 입력하세요')
+          assert.equal(css('.sm-account-primary').flexBasis, '100%')
+          assert.equal(css('.sm-account-primary').whiteSpace, 'nowrap')
+          assert.equal(css('.sm-account-secondary').whiteSpace, 'nowrap')
+          assert.equal(css('.sm-account-secondary').flexBasis, 'auto')
+          assert.deepEqual([...root.querySelector('.sm-widget-side').children].map(el => el.classList[1]),
+            ['sm-account', 'sm-rank', 'sm-weather', 'sm-stock'])
+          const wide = width / scale >= 1000
+          assert.equal(css('.sm-widget-columns').gridTemplateColumns, wide ? 'minmax(0px, 2fr) minmax(0px, 1fr)' : 'minmax(0px, 1fr)')
+          assert.equal(css('.sm-recommend').gridColumn, '1')
+          assert.equal(css('.sm-recommend-grid').flexWrap, 'nowrap')
+          if (width / scale < 650) assert.equal(css('.sm-page-search-label').display, 'none')
+          root.querySelector('.sm-account-primary').click()
+          assert.deepEqual(commands.at(-1), { action: 'OPEN', target: accountId })
+          assert.ok([...root.querySelectorAll('button')].every(el => el.getAttribute('aria-label')))
+        }
+      }
+      const link = root.querySelector('.sm-interest a')
+      assert.equal(link.href, 'http://localhost:5173/settings')
+      assert.equal(link.target, '_blank')
+      assert.ok(link.rel.includes('noopener'))
+      assert.ok(root.querySelector('.sm-widget-heading .sm-tabs'))
+      assert.equal(root.querySelector('.sm-widget-list strong').textContent, data.meta.widgets.find(w => w.kind === 'list').items[0].title)
+      const image = root.querySelector('.sm-widget-photo img')
+      image.dispatchEvent(new dom.window.Event('error'))
+      await nextTick()
+      assert.equal(root.querySelector('.sm-widget-photo img'), null)
+      assert.ok(root.querySelector('.sm-widget-photo'), '이미지 오류 때 회색 자리는 남긴다')
+      assert.doesNotMatch(root.querySelector('.sm-weather').textContent, /가상동/)
+      assert.ok(root.querySelector('.sm-dust-normal'))
+      assert.ok(root.querySelector('.sm-dust-good'))
+      assert.match(root.querySelector('.sm-stock-change.up').textContent, /▲/)
+      assert.match(root.querySelector('.sm-stock-change.down').textContent, /▼/)
+    } finally {
+      style.remove()
+      if (previousObserver) globalThis.ResizeObserver = previousObserver
+      else delete globalThis.ResizeObserver
+    }
+  })
+  await t.test('T-17 공통 틀·글자 대비와 고대비 덮어쓰기', async () => {
+    const style = dom.window.document.createElement('style')
+    style.textContent = styles
+    dom.window.document.head.append(style)
+    try {
+      const data = await collectPage({ doc: await loadFixture(t, 'easy-widgets') })
+      data.meta.palette = { accent: '#888888', accent2: '#eeee00' }
+      await mount({ ...data, interests: { mode: 'manual', topics: ['finance'] } })
+      const theme = root.querySelector('.sm-easy').style
+      assert.equal(theme.getPropertyValue('--sm-page'), '#F3F4F6')
+      assert.equal(theme.getPropertyValue('--sm-ink'), '#1F2328')
+      assert.ok(contrastRatio(theme.getPropertyValue('--sm-accent-text'), '#888888') >= 4.5)
+      assert.ok(contrastRatio(theme.getPropertyValue('--sm-link'), '#F3F4F6') >= 4.5)
+      assert.ok(contrastRatio('#FFD43B', '#1F2328') >= 10)
+      const css = selector => dom.window.getComputedStyle(root.querySelector(selector))
+      for (const selector of ['.sm-stock-change.up', '.sm-stock-change.down']) {
+        const computed = css(selector)
+        assert.ok(contrastRatio(computed.color, computed.backgroundColor) >= 4.5, selector)
+      }
+      for (const color of ['#59616B', '#1D5FD0', '#18733A', '#A34800', '#D0312D']) {
+        assert.ok(contrastRatio(color, '#ffffff') >= 4.5, color)
+      }
+      app._instance.props.settings = { high_contrast: true, font_scale: 2 }
+      await nextTick()
+      for (const selector of ['.sm-stock-change.up', '.sm-stock-change.down']) {
+        assert.equal(css(selector).color, 'rgb(255, 255, 255)')
+        assert.equal(css(selector).backgroundColor, 'rgb(0, 0, 0)')
+      }
+      assert.equal(css('.sm-dust-good').color, 'rgb(255, 255, 255)')
+      assert.equal(css('.sm-topbar').backgroundColor, 'rgb(0, 0, 0)')
+      await mount(page())
+      assert.equal(css('.sm-page-search').flexWrap, 'nowrap', '일반 홈도 같은 검색 틀을 쓴다')
+      assert.equal(css('.sm-topbar').backgroundColor, 'rgb(31, 35, 40)')
+      await choose('자주 쓰는 서비스')
+      assert.equal(css('.sm-topbar').backgroundColor, 'rgb(31, 35, 40)', '상세 화면도 같은 틀을 쓴다')
+    } finally {
+      style.remove()
+    }
+  })
+  await t.test('T-17 날씨 그림과 미세먼지 단계는 원문을 보존한다', () => {
+    for (const [state, icon] of [['맑음', '☀'], ['흐림', '☁'], ['소나기', '🌧'], ['눈', '❄'], ['천둥', '⛈'], ['', '🌡']]) {
+      assert.equal(weatherIcon(state), icon)
+    }
+    const text = '미세먼지 좋음 · 초미세먼지 보통 / 미세먼지 나쁨 · 초미세먼지 매우 나쁨 (관측 중)'
+    const parts = dustSegments(text)
+    assert.equal(parts.map(part => part.text).join(''), text)
+    assert.deepEqual(parts.filter(part => part.level).map(part => part.level), ['good', 'normal', 'bad', 'very-bad'])
+    assert.deepEqual(dustSegments('관측 정보 없음'), [{ text: '관측 정보 없음', level: '' }])
+  })
   await t.test('홈과 위젯의 추천 칸·이유·번호·OPEN 연결과 빈 결과', async () => {
     const basic = page()
     basic.meta.shortcuts = ['a2']
@@ -126,7 +246,7 @@ test('쉬운 화면의 실제 컴포넌트와 명령 연결', async t => {
       assert.ok(row.textContent.includes('★ 많이 쓰는 기능'))
       const recommended = row.querySelector('button')
       assert.equal(recommended.getAttribute('aria-label'), `${existingNo}번 통합검색, 이 페이지 이용자 90%가 누른 기능이에요`)
-      assert.equal(root.querySelector('.sm-search').nextElementSibling, row)
+      assert.equal(root.querySelector('.sm-page-search').nextElementSibling, row)
       assert.equal(resolveRecommendedNumber(existingNo), id)
       recommended.click()
       assert.deepEqual(commands.at(-1), { action: 'OPEN', target: id })
@@ -167,7 +287,7 @@ test('쉬운 화면의 실제 컴포넌트와 명령 연결', async t => {
   })
   await t.test('실행기 번호표·상세 뒤로·배율과 확인 카드의 승인·취소', async child => {
     await mount()
-    const searchInput = root.querySelector('.sm-search input')
+    const searchInput = root.querySelector('.sm-page-search input')
     searchInput.value = '도서관'
     assert.deepEqual(await controls.resolveNumber(1, 'OPEN'), { action: 'SEARCH', input: 'i1', query: '도서관' })
     const category = root.querySelector('.sm-category')
@@ -225,8 +345,8 @@ test('쉬운 화면의 실제 컴포넌트와 명령 연결', async t => {
   await t.test('첫 화면 검색·카드 번호와 SEARCH 명령', async () => {
     await mount()
     consecutive()
-    assert.equal(root.querySelectorAll('.sm-search').length, 1)
-    const input = root.querySelector('.sm-search input')
+    assert.equal(root.querySelectorAll('.sm-page-search').length, 1)
+    const input = root.querySelector('.sm-page-search input')
     input.value = '주민등록등본'
     input.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
     button('1번 검색').click()
