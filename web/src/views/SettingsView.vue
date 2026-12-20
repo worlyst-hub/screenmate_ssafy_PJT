@@ -297,14 +297,6 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
         </fieldset>
 
         <fieldset>
-          <legend>기본 화면</legend>
-          <div class="row-controls">
-            <button type="button" class="btn btn-outline-dark" :aria-pressed="form.default_mode === 'easy'" aria-label="쉬운 화면" @click="form.default_mode = 'easy'">🔍 쉬운 화면</button>
-            <button type="button" class="btn btn-outline-dark" :aria-pressed="form.default_mode === 'badge'" aria-label="번호 표시" @click="form.default_mode = 'badge'">① 번호 표시</button>
-          </div>
-        </fieldset>
-
-        <fieldset>
           <legend>읽기 속도 <span class="hint">(소리는 확장 프로그램이 읽어 줘요)</span></legend>
           <div class="row-controls">
             <button v-for="rate in RATES" :key="rate.value" type="button" class="btn btn-outline-dark"

@@ -150,6 +150,8 @@ npm run build   # dist/ 생성 (content는 IIFE 단일 파일로 따로 빌드)
 
 (구현 세부가 SKETCH와 다르게 된 부분을 기록)
 
+- SKETCH 2-1의 두 번째 보기 모드 "번호 표시"(원래 페이지 위에 번호 배지만 띄우기)는 만들지 않았다. 쉬운 화면 하나로 가고, 웹 설정의 "기본 화면" 선택지도 뺐다. 서버 `UserSetting.default_mode` 필드는 커뮤니티 예전 글과 맞추려고 남겨 두며 값은 `easy`로 쓴다
+
 - 확장 메시지에 `ACTION_LOG`(content → background, 이용 기록)와 `RECOMMEND`(content → background, 추천 받기)를 더했다. SKETCH 4-4 표에는 없음. 추천 결과는 탭별 1분 동안 다시 쓰고, 3초 안에 답이 없으면 ★ 칸 없이 보여 준다 (T-16)
 
 - 웹 → 확장은 `chrome.runtime.sendMessage(확장 ID, { type: "SETTINGS_UPDATED", payload })` 하나로 로그인(`token`)·로그아웃(`token: null`)·다시 받기를 모두 처리한다. 확장은 `localhost:5173`에서 온 신호만 받고, 토큰은 `chrome.storage.local`의 `sm_token`에 둔다. 메시지 종류를 새로 만들지 않아 공동 스키마는 그대로 (T-15)
