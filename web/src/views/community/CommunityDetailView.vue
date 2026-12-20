@@ -121,44 +121,49 @@ async function confirm() {
 </script>
 
 <template>
-  <section :aria-busy="loading">
+  <section class="detail-page" :aria-busy="loading">
     <RouterLink to="/community" class="mb-3">← 목록으로</RouterLink>
     <p v-if="loading" role="status">글을 불러오고 있어요…</p>
     <p v-if="error" role="alert" class="alert alert-danger">{{ error }}</p>
     <p v-if="notice" role="status" class="alert alert-success">{{ notice }}</p>
     <article v-if="post">
-      <p class="h3">{{ targets[post.target] }} · {{ post.category_label }}</p>
+      <p class="muted">{{ targets[post.target] }} · {{ post.category_label }}</p>
       <h1>{{ post.title }}</h1>
-      <p>{{ post.author }} · <time :datetime="post.created_at">{{ dateLabel(post.created_at) }}</time></p>
-      <p class="post-content my-4">{{ post.content }}</p>
-      <SettingSummary :settings="post.setting_snapshot" detailed />
-      <div class="d-flex flex-wrap gap-3 my-4">
-        <button v-if="post.setting_snapshot" type="button" class="btn btn-primary" aria-label="1 내 설정에 적용" :disabled="busy" @click="prepareApply">1 ⚙ 내 설정에 적용</button>
-        <button type="button" class="btn btn-outline-dark" aria-label="2 좋아요" :aria-pressed="post.liked" :disabled="busy" @click="toggleLike">2 {{ post.liked ? '♥' : '♡' }} 좋아요 {{ post.like_count }}</button>
+      <p class="muted">{{ post.author }} · <time :datetime="post.created_at">{{ dateLabel(post.created_at) }}</time></p>
+      <div class="detail-actions">
+        <button type="button" class="btn btn-outline-dark like-button" aria-label="2 좋아요" :aria-pressed="post.liked" :disabled="busy" @click="toggleLike">2 {{ post.liked ? '♥' : '♡' }} 좋아요 {{ post.like_count }}</button>
         <button v-if="previousSettings" type="button" class="btn btn-outline-dark" aria-label="3 원래대로 돌리기" :disabled="busy" @click="dialog = { kind: 'undo' }">3 ↶ 원래대로 돌리기</button>
-        <template v-if="post.is_mine">
+        <div v-if="post.is_mine" class="author-actions">
           <RouterLink :to="'/community/' + post.id + '/edit'" class="btn btn-outline-dark" aria-label="4 글 수정">4 ✎ 수정</RouterLink>
           <button type="button" class="btn btn-outline-danger" aria-label="5 글 삭제" :disabled="busy" @click="dialog = { kind: 'post' }">5 ✕ 삭제</button>
-        </template>
+        </div>
       </div>
+      <p class="post-content my-4">{{ post.content }}</p>
+      <section v-if="post.setting_snapshot" class="attachment-card" aria-labelledby="attached-title">
+        <h2 id="attached-title">첨부된 설정</h2>
+        <SettingSummary :settings="post.setting_snapshot" detailed />
+        <button type="button" class="btn btn-primary mt-3" aria-label="1 내 설정에 적용" :disabled="busy" @click="prepareApply">1 ⚙ 내 설정에 적용</button>
+      </section>
       <section aria-labelledby="comments-title" class="mt-5">
         <h2 id="comments-title">💬 댓글 {{ post.comment_count }}</h2>
         <p v-if="commentsError" role="alert">{{ commentsError }}</p>
         <button v-if="commentsError" type="button" class="btn btn-outline-dark" aria-label="6 댓글 다시 불러오기" :disabled="busy" @click="loadComments()">6 ↻ 댓글 다시 불러오기</button>
         <p v-if="!comments.length && !commentsError && !loading">첫 댓글을 남겨 주세요.</p>
-        <ul class="list-unstyled">
-          <li v-for="comment in comments" :key="comment.id" class="border rounded p-3 my-3">
-            <p>{{ comment.author }} · <time :datetime="comment.created_at">{{ dateLabel(comment.created_at) }}</time></p>
-            <p class="post-content">{{ comment.content }}</p>
-            <button v-if="comment.is_mine" type="button" class="btn btn-outline-danger" :aria-label="'7 내 댓글 삭제: ' + comment.content.slice(0, 30)" :disabled="busy" @click="dialog = { kind: 'comment', id: comment.id }">7 ✕ 내 댓글 삭제</button>
-          </li>
-        </ul>
         <form novalidate @submit.prevent="prepareComment">
           <label for="comment-content" class="form-label">댓글 쓰기 (1000자까지)</label>
           <textarea id="comment-content" v-model="content" class="form-control" rows="3" maxlength="1000" aria-describedby="comment-error" :aria-invalid="Boolean(commentError)" :disabled="busy"></textarea>
           <p id="comment-error" class="text-danger">{{ commentError }}</p>
-          <button type="submit" class="btn btn-primary" aria-label="8 댓글 올리기" :disabled="busy">8 ✎ 댓글 올리기</button>
+          <button type="submit" class="btn btn-primary" aria-label="8 댓글 올리기" :disabled="busy">8 ✎ 등록</button>
         </form>
+        <ul class="list-unstyled">
+          <li v-for="comment in comments" :key="comment.id" class="card comment-card p-3 my-3">
+            <div class="comment-heading"><p class="muted">{{ comment.author }} · <time :datetime="comment.created_at">{{ dateLabel(comment.created_at) }}</time></p>
+            <button v-if="comment.is_mine" type="button" class="btn btn-outline-danger" :aria-label="'7 내 댓글 삭제: ' + comment.content.slice(0, 30)" :disabled="busy" @click="dialog = { kind: 'comment', id: comment.id }">7 ✕ 삭제</button>
+            </div>
+            <p class="post-content mb-0">{{ comment.content }}</p>
+          </li>
+        </ul>
+
       </section>
     </article>
     <ConfirmDialog :open="Boolean(dialog)" :title="dialogTitle" :busy="busy" @cancel="dialog = null" @confirm="confirm">
@@ -176,4 +181,13 @@ async function confirm() {
 <style scoped>
 .post-content { white-space: pre-wrap; overflow-wrap: anywhere; }
 button, textarea { font-size: inherit; min-height: 48px; }
+.detail-actions, .author-actions, .comment-heading { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
+.detail-actions { margin: 1.5rem 0; }
+.author-actions { margin-left: auto; }
+.like-button { color: var(--sm-heart); }
+.like-button[aria-pressed="true"] { color: var(--sm-on-ink); }
+.comment-heading { justify-content: space-between; margin-bottom: .8rem; }
+.comment-heading p { margin: 0; }
+.comment-heading button { border-radius: 999px; }
+[aria-labelledby="comments-title"] { border-top: 1px solid var(--sm-line); padding-top: 1.5rem; }
 </style>

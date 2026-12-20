@@ -22,7 +22,7 @@ watch(() => route.params.id, async (id) => {
 }, { immediate: true })
 </script>
 <template>
-  <section>
+  <section class="editor-page">
     <h1 class="mb-4">글 수정</h1>
     <p v-if="loading" role="status">글을 불러오고 있어요…</p>
     <p v-if="message" role="alert">{{ message }}</p>

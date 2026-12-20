@@ -53,19 +53,21 @@ async function signup() {
 </script>
 
 <template>
-  <AccountPage>
-    <h1>회원가입</h1><p>계정을 만들고 나에게 편한 화면을 골라 보세요.</p>
+  <AccountPage class="card account-card">
+    <h1>회원가입</h1><p class="muted">아이디와 비밀번호만 있으면 돼요.</p>
     <form class="account-form" :aria-busy="busy" @submit.prevent="signup">
       <fieldset :disabled="busy">
-        <div v-for="field in fields" :key="field.key" class="mb-4">
+        <div v-for="field in fields.filter((item) => item.key !== 'email')" :key="field.key" class="mb-4">
           <label :for="'signup-' + field.key" class="form-label">{{ field.label }}</label>
           <input :id="'signup-' + field.key" v-model="form[field.key]" class="form-control" :type="field.type" :autocomplete="field.autocomplete" :required="field.key !== 'email'" :aria-invalid="Boolean(errors[field.key])" :aria-describedby="errors[field.key] ? 'error-' + field.key : undefined" />
           <FieldErrors :id="'error-' + field.key" :errors="errors[field.key]" />
+          <p class="muted mb-0">{{ field.key === 'username' ? '아이디는 4~20자로 적어 주세요.' : field.key === 'password1' ? '비밀번호는 8자 이상으로 적어 주세요.' : '비밀번호를 한 번 더 입력해 주세요.' }}</p>
         </div>
+        <details class="mb-4" :open="Boolean(errors.email)"><summary>이메일 추가 (선택)</summary><label for="signup-email" class="form-label mt-2">이메일</label><input id="signup-email" v-model="form.email" class="form-control" type="email" autocomplete="email" :aria-invalid="Boolean(errors.email)" aria-describedby="error-email" /><FieldErrors id="error-email" :errors="errors.email" /></details>
         <FieldErrors id="signup-errors" :errors="errors.non_field_errors" />
-        <button class="btn btn-primary" aria-label="1 가입하기">1 ✎ {{ busy ? '가입하는 중…' : '가입하기' }}</button>
+        <button class="btn btn-primary w-100" aria-label="1 가입하기">1 ✎ {{ busy ? '가입하는 중…' : '가입하기' }}</button>
       </fieldset>
     </form>
-    <RouterLink class="mt-3" :to="{ name: 'login', query: { next: route.query.next } }" aria-label="2 이미 계정이 있어요 로그인으로">2 → 이미 계정이 있어요</RouterLink>
+    <div class="account-divider"><p>이미 계정이 있어요</p><RouterLink :to="{ name: 'login', query: { next: route.query.next } }" aria-label="2 로그인">2 → 로그인</RouterLink></div>
   </AccountPage>
 </template>

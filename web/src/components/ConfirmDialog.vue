@@ -41,6 +41,6 @@ onBeforeUnmount(() => previousFocus?.focus())
 
 <style scoped>
 .confirm-backdrop { position: fixed; inset: 0; z-index: 2000; background: #0009; display: grid; place-items: center; padding: 1rem; }
-.confirm-panel { background: white; color: #212529; padding: 1.5rem; border-radius: 1rem; width: min(100%, 42rem); max-height: 90vh; overflow-y: auto; font-size: max(20px, 1rem); }
+.confirm-panel { background: var(--sm-card); color: var(--sm-ink); border: 1px solid var(--sm-line); padding: 1.5rem; border-radius: 14px; width: min(100%, 42rem); max-height: 90vh; overflow-y: auto; font-size: max(20px, 1rem); }
 button { min-width: 48px; min-height: 48px; font-size: inherit; }
 </style>

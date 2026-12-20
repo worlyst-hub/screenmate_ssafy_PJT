@@ -65,14 +65,6 @@ async function save() {
       </select>
       <p id="target-error" class="text-danger">{{ errors.target?.join(' ') }}</p>
     </div>
-    <div v-if="form.category === 'share'" class="border rounded p-3 mb-4">
-      <label v-if="post" class="d-flex align-items-center gap-3 py-2">
-        <input v-model="form.refresh_snapshot" type="checkbox" :disabled="busy">지금 내 설정으로 다시 첨부
-      </label>
-      <p>{{ needsCurrent ? '이 설정이 함께 올라가요. 저장하는 순간의 내 설정이 첨부돼요.' : '기존에 첨부한 설정을 유지해요.' }}</p>
-      <p v-if="loadingSettings" role="status">내 설정을 불러오고 있어요…</p>
-      <SettingSummary :settings="preview" detailed />
-    </div>
     <div class="mb-4">
       <label for="post-title" class="form-label">제목 (100자까지)</label>
       <input id="post-title" v-model="form.title" class="form-control" maxlength="100" required aria-describedby="title-error" :aria-invalid="Boolean(errors.title)" :disabled="busy">
@@ -83,8 +75,17 @@ async function save() {
       <textarea id="post-content" v-model="form.content" class="form-control" rows="7" required aria-describedby="content-error" :aria-invalid="Boolean(errors.content)" :disabled="busy"></textarea>
       <p id="content-error" class="text-danger">{{ errors.content?.join(' ') }}</p>
     </div>
+    <div v-if="form.category === 'share'" class="attachment-card mb-4">
+      <h2>첨부할 설정</h2>
+      <label v-if="post" class="d-flex align-items-center gap-3 py-2">
+        <input v-model="form.refresh_snapshot" type="checkbox" :disabled="busy">지금 내 설정으로 다시 첨부
+      </label>
+      <p>{{ needsCurrent ? '이 설정이 함께 올라가요. 저장하는 순간의 내 설정이 첨부돼요.' : '기존에 첨부한 설정을 유지해요.' }}</p>
+      <p v-if="loadingSettings" role="status">내 설정을 불러오고 있어요…</p>
+      <SettingSummary :settings="preview" />
+    </div>
     <p v-if="errors.non_field_errors" role="alert">{{ errors.non_field_errors.join(' ') }}</p>
-    <div class="d-flex gap-3">
+    <div class="post-actions">
       <button type="submit" class="btn btn-primary" :aria-label="post ? '1 저장하기' : '1 올리기'" :disabled="busy || loadingSettings || (needsCurrent && !settings)">1 ✓ {{ post ? '저장하기' : '올리기' }}</button>
       <button type="button" class="btn btn-outline-dark" aria-label="2 취소" :disabled="busy" @click="emit('cancel')">2 ✕ 취소</button>
     </div>
@@ -94,7 +95,9 @@ async function save() {
   </form>
 </template>
 <style scoped>
-.post-form { max-width: 48rem; }
+.post-form { width: 100%; }
+#post-content { min-height: 280px; }
+.post-actions { display: flex; flex-wrap: wrap; flex-direction: row-reverse; justify-content: flex-start; gap: .8rem; }
 input, select, textarea, button { font-size: inherit; min-height: 48px; }
 input[type=checkbox] { width: 1.5rem; flex-shrink: 0; }
 </style>

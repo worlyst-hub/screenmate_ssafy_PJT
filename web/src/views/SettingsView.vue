@@ -22,7 +22,6 @@ const MENU_BUTTONS = [
   { id: 'phone', label: '폰으로 말하기', icon: '📱' },
   { id: 'disconnect', label: '연결 끊기', icon: '⛔' },
 ]
-const RATES = [{ value: 0.8, label: '느리게' }, { value: 1.0, label: '보통' }, { value: 1.2, label: '빠르게' }]
 const TABS = [
   { id: 'view', label: '보기·듣기', icon: '👓' },
   { id: 'menu', label: '메뉴·폰 연결', icon: '📱' },
@@ -264,7 +263,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
     <div v-if="loading" role="status">설정을 불러오는 중이에요…</div>
     <div v-else-if="loadError" role="alert">
       <p>{{ loadError }}</p>
-      <button type="button" class="btn btn-outline-dark" aria-label="다시 불러오기" @click="load">↻ 다시 불러오기</button>
+      <button type="button" class="btn btn-outline-dark" aria-label="1 다시 불러오기" @click="load">1 ↻ 다시 불러오기</button>
     </div>
 
     <template v-else>
@@ -277,43 +276,52 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
       </div>
 
       <!-- 1 보기·듣기 -->
-      <div v-show="tab === 'view'" id="panel-view" role="tabpanel" aria-labelledby="tab-view" class="settings-panel">
+      <div v-show="tab === 'view'" id="panel-view" role="tabpanel" aria-labelledby="tab-view" class="settings-panel view-layout">
+        <div class="setting-rows">
         <fieldset>
           <legend>글자 크기</legend>
           <div class="row-controls">
-            <button type="button" class="btn btn-outline-dark" aria-label="글자 작게" :disabled="form.font_scale <= 1" @click="changeFont(-0.1)">가−</button>
-            <output class="scale-value" aria-live="polite">{{ form.font_scale.toFixed(1) }}배</output>
-            <button type="button" class="btn btn-outline-dark" aria-label="글자 크게" :disabled="form.font_scale >= 2" @click="changeFont(0.1)">가+</button>
+            <button type="button" class="btn btn-outline-dark" aria-label="1 글자 작게" :disabled="form.font_scale <= 1" @click="changeFont(-0.1)">1 가−</button>
+            <div class="range-value"><input v-model.number="form.font_scale" type="range" min="1" max="2" step="0.1" aria-label="글자 크기 배율" aria-describedby="error-font" /><output aria-live="polite">{{ form.font_scale.toFixed(1) }}배</output></div>
+            <button type="button" class="btn btn-outline-dark" aria-label="2 글자 크게" :disabled="form.font_scale >= 2" @click="changeFont(0.1)">2 가+</button>
           </div>
-          <p class="preview" :style="{ fontSize: `${20 * form.font_scale}px` }">미리 보기: 오늘 날씨는 맑아요.</p>
           <FieldErrors id="error-font" :errors="errors.font_scale" />
         </fieldset>
 
         <fieldset>
           <legend>고대비 (검은 바탕에 흰 글씨)</legend>
-          <button type="button" class="btn btn-outline-dark toggle" :aria-pressed="form.high_contrast" aria-label="고대비" @click="form.high_contrast = !form.high_contrast">
-            {{ form.high_contrast ? '● 켜짐' : '○ 꺼짐' }}
+          <button type="button" class="switch-button" role="switch" :aria-checked="form.high_contrast" aria-label="3 고대비" @click="form.high_contrast = !form.high_contrast">
+            <span class="switch-track" aria-hidden="true"><span /></span><span>3 ◐ {{ form.high_contrast ? '켜짐' : '꺼짐' }}</span>
           </button>
         </fieldset>
 
         <fieldset>
           <legend>읽기 속도 <span class="hint">(소리는 확장 프로그램이 읽어 줘요)</span></legend>
           <div class="row-controls">
-            <button v-for="rate in RATES" :key="rate.value" type="button" class="btn btn-outline-dark"
-              :aria-pressed="form.tts_rate === rate.value" :aria-label="`읽기 속도 ${rate.label}`" @click="form.tts_rate = rate.value">
-              {{ rate.label }}
-            </button>
-            <label class="rate-number">숫자로 <input v-model.number="form.tts_rate" class="form-control" type="number" min="0.5" max="2" step="0.1" aria-describedby="error-rate"></label>
+            <button type="button" class="btn btn-outline-dark" aria-label="4 읽기 느리게" :disabled="form.tts_rate <= 0.5" @click="form.tts_rate = round(Math.max(0.5, form.tts_rate - 0.1))">4 − 느리게</button>
+            <div class="range-value"><input v-model.number="form.tts_rate" type="range" min="0.5" max="2" step="0.1" aria-label="읽기 속도 배율" aria-describedby="error-rate" /><output aria-live="polite">{{ Number(form.tts_rate).toFixed(1) }}배</output></div>
+            <button type="button" class="btn btn-outline-dark" aria-label="5 읽기 빠르게" :disabled="form.tts_rate >= 2" @click="form.tts_rate = round(Math.min(2, form.tts_rate + 0.1))">5 ＋ 빠르게</button>
           </div>
           <FieldErrors id="error-rate" :errors="errors.tts_rate" />
         </fieldset>
 
         <fieldset>
           <legend>페이지를 열면 자동으로 읽어 주기</legend>
-          <button type="button" class="btn btn-outline-dark toggle" :aria-pressed="form.auto_read" aria-label="자동으로 읽어 주기" @click="form.auto_read = !form.auto_read">
-            {{ form.auto_read ? '● 켜짐' : '○ 꺼짐' }}
+          <button type="button" class="switch-button" role="switch" :aria-checked="form.auto_read" aria-label="6 자동 읽기" @click="form.auto_read = !form.auto_read">
+            <span class="switch-track" aria-hidden="true"><span /></span><span>6 ▷ {{ form.auto_read ? '켜짐' : '꺼짐' }}</span>
           </button>
         </fieldset>
+        </div>
+        <aside class="settings-preview card" aria-labelledby="preview-title">
+          <h2 id="preview-title">미리보기</h2><p class="hint">지금 고른 크기와 색이에요.</p>
+          <div class="preview-screen" :class="{ 'preview-high': form.high_contrast }" :style="{ fontSize: `${20 * form.font_scale}px` }" role="img" :aria-label="`글자 ${form.font_scale.toFixed(1)}배, 고대비 ${form.high_contrast ? '켬' : '끔'} 쉬운 화면 예시`">
+            <div class="preview-top">S · 쉬운 화면</div><strong>무엇을 도와드릴까요?</strong><p>오늘도 편하게 이용해 보세요.</p>
+            <div class="preview-option"><span class="number-badge">1</span> 📰 소식 보기</div>
+            <div class="preview-option"><span class="number-badge">2</span> ⌕ 찾아보기</div>
+            <div class="preview-option"><span class="number-badge">3</span> ☎ 도움 받기</div>
+          </div>
+          <p class="hint mt-3 mb-0">저장하기를 누르면 실제 화면에 적용돼요.</p>
+        </aside>
       </div>
 
       <!-- 2 메뉴·폰 연결 -->
@@ -321,15 +329,15 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
         <fieldset>
           <legend>메뉴 위치</legend>
           <div class="row-controls">
-            <button type="button" class="btn btn-outline-dark" :aria-pressed="form.menu_side === 'left'" aria-label="메뉴 왼쪽" @click="form.menu_side = 'left'">◀ 왼쪽</button>
-            <button type="button" class="btn btn-outline-dark" :aria-pressed="form.menu_side === 'right'" aria-label="메뉴 오른쪽" @click="form.menu_side = 'right'">오른쪽 ▶</button>
+            <button type="button" class="btn btn-outline-dark" :aria-pressed="form.menu_side === 'left'" aria-label="1 메뉴 왼쪽" @click="form.menu_side = 'left'">1 ◀ 왼쪽</button>
+            <button type="button" class="btn btn-outline-dark" :aria-pressed="form.menu_side === 'right'" aria-label="2 메뉴 오른쪽" @click="form.menu_side = 'right'">2 오른쪽 ▶</button>
           </div>
         </fieldset>
 
         <fieldset>
           <legend>메뉴를 처음부터 펼쳐 두기</legend>
-          <button type="button" class="btn btn-outline-dark toggle" :aria-pressed="form.menu_open" aria-label="메뉴 펼쳐 두기" @click="form.menu_open = !form.menu_open">
-            {{ form.menu_open ? '● 켜짐' : '○ 꺼짐' }}
+          <button type="button" class="btn btn-outline-dark toggle" :aria-pressed="form.menu_open" aria-label="3 메뉴 펼쳐 두기" @click="form.menu_open = !form.menu_open">
+            3 {{ form.menu_open ? '● 켜짐' : '○ 꺼짐' }}
           </button>
         </fieldset>
 
@@ -343,9 +351,9 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
               </label>
               <span class="menu-move">
                 <button type="button" class="btn btn-outline-dark" :disabled="index === 0"
-                  :aria-label="`${MENU_BUTTONS.find((button) => button.id === id).label} 위로`" @click="moveButton(id, -1)">▲</button>
+                  :aria-label="`${index + 1} ${MENU_BUTTONS.find((button) => button.id === id).label} 위로`" @click="moveButton(id, -1)">{{ index + 1 }} ▲ 위로</button>
                 <button type="button" class="btn btn-outline-dark" :disabled="index === order.length - 1"
-                  :aria-label="`${MENU_BUTTONS.find((button) => button.id === id).label} 아래로`" @click="moveButton(id, 1)">▼</button>
+                  :aria-label="`${index + 1} ${MENU_BUTTONS.find((button) => button.id === id).label} 아래로`" @click="moveButton(id, 1)">{{ index + 1 }} ▼ 아래로</button>
               </span>
             </li>
           </ol>
@@ -354,8 +362,8 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
 
         <fieldset>
           <legend>폰으로 말하기 사용 <span class="hint">(켜면 메뉴에 QR 버튼이 보여요)</span></legend>
-          <button type="button" class="btn btn-outline-dark toggle" :aria-pressed="form.phone_enabled" aria-label="폰으로 말하기 사용" @click="form.phone_enabled = !form.phone_enabled">
-            {{ form.phone_enabled ? '● 켜짐' : '○ 꺼짐' }}
+          <button type="button" class="btn btn-outline-dark toggle" :aria-pressed="form.phone_enabled" aria-label="4 폰으로 말하기 사용" @click="form.phone_enabled = !form.phone_enabled">
+            4 {{ form.phone_enabled ? '● 켜짐' : '○ 꺼짐' }}
           </button>
         </fieldset>
       </div>
@@ -426,6 +434,11 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
         <template v-else-if="logs">
           <p v-if="!logs.total">확장 프로그램에서 쉬운 화면(Alt+S)을 켜고 버튼을 누르면 여기에 모여요.</p>
           <template v-else>
+            <div class="stats-grid">
+              <article class="card stat-card"><span>전체 이용</span><strong>{{ logs.total }}<small>회</small></strong></article>
+              <article class="card stat-card"><span>추천 기능 이용</span><strong>{{ logs.recommended }}<small>회</small></strong></article>
+              <article class="card stat-card"><span>추천 기능 이용 비율</span><strong>{{ Math.round(logs.recommended_ratio * 100) }}<small>%</small></strong></article>
+            </div>
             <h2>자주 쓴 기능</h2>
             <div v-for="site in logs.sites" :key="site.domain" class="log-table">
               <table class="table">
@@ -475,21 +488,22 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
 </template>
 
 <style scoped>
-.settings-page { max-width: 48rem; }
+
 .settings-tabs { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
-.settings-tabs [role="tab"][aria-selected="true"] { background: #212529; color: #fff; }
-.settings-panel fieldset { border: 2px solid #ced4da; border-radius: .75rem; padding: 1rem 1.2rem; margin-bottom: 1rem; }
+.settings-tabs button { border-radius: 999px; }
+.settings-tabs [aria-selected="true"] { box-shadow: inset 0 -4px var(--sm-yellow); }
+.settings-panel fieldset { border: 1px solid var(--sm-line); background: var(--sm-card); border-radius: .75rem; padding: 1rem 1.2rem; margin-bottom: 1rem; }
 .settings-panel legend { float: none; width: auto; font-size: 1.1rem; font-weight: 700; padding-inline: .3rem; margin: 0; }
 .row-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
 .scale-value { font-size: 1.4rem; font-weight: 700; min-width: 4.5rem; text-align: center; }
 .preview { margin: .8rem 0 0; line-height: 1.4; overflow-wrap: anywhere; }
-.btn[aria-pressed="true"] { background: #212529; color: #fff; }
+
 .toggle { min-width: 8rem; }
-.hint { font-size: 1rem; font-weight: 400; color: #495057; }
+.hint { font-size: 1rem; font-weight: 400; color: var(--sm-muted); }
 .rate-number { display: inline-flex; align-items: center; gap: .4rem; }
 .rate-number input { width: 6rem; }
 .menu-list { list-style: none; padding: 0; margin: 0; display: grid; gap: .5rem; }
-.menu-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; padding: .3rem 0; border-bottom: 1px solid #dee2e6; }
+.menu-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; padding: .3rem 0; border-bottom: 1px solid var(--sm-line); }
 .menu-check { display: inline-flex; align-items: center; gap: .6rem; min-height: 48px; cursor: pointer; }
 .menu-check input { width: 1.6rem; height: 1.6rem; }
 .menu-move { display: inline-flex; gap: .4rem; }
@@ -503,10 +517,39 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
 .topic-choice > button:first-child { flex: 1; text-align: left; }
 .topic-counts { list-style: none; padding: 0; }
 .topic-counts li { margin-bottom: .8rem; }
-.count-track { background: #dee2e6; height: 1rem; border: 1px solid currentColor; }
-.count-track > div { height: 100%; background: #14532d; }
+.count-track { background: var(--sm-line); height: 1rem; border: 1px solid currentColor; }
+.count-track > div { height: 100%; background: var(--sm-link); }
 .log-table { overflow-x: auto; }
 .log-table caption { caption-side: top; color: inherit; }
 .recent-logs li { margin-bottom: .8rem; overflow-wrap: anywhere; }
 .recent-logs time { display: block; }
+.view-layout { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 1.2rem; align-items: start; }
+.setting-rows { min-width: 0; }
+.setting-rows fieldset { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
+.setting-rows legend { float: left; width: auto; max-width: 100%; flex: 1 1 150px; margin-bottom: .7rem; }
+.setting-rows .row-controls { flex: 2 1 350px; justify-content: space-between; }
+.range-value { flex: 1 1 90px; display: grid; text-align: center; min-width: 0; }
+.range-value input { width: 100%; }
+.range-value output { font-weight: 700; }
+.switch-button { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; border: 0; padding: 4px; background: transparent; min-height: 48px; }
+.switch-track { display: inline-flex; align-items: center; width: 72px; height: 40px; padding: 4px; border-radius: 999px; background: var(--sm-muted); border: 2px solid var(--sm-muted); }
+.switch-track > span { width: 28px; height: 28px; border-radius: 50%; background: var(--sm-card); }
+.switch-button[aria-checked="true"] .switch-track { background: var(--sm-link); border-color: var(--sm-link); }
+.switch-button[aria-checked="true"] .switch-track > span { transform: translateX(32px); }
+.settings-preview { padding: 1.2rem; min-width: 0; }
+.preview-screen { border: 1px solid var(--sm-line); background: var(--sm-page); color: var(--sm-ink); padding: .8em; border-radius: 12px; overflow-wrap: anywhere; }
+.preview-high { background: #000; color: #fff; border-color: #fff; }
+.preview-top { border-bottom: 1px solid currentColor; padding-bottom: .5em; margin-bottom: .8em; font-weight: 700; }
+.preview-option { display: flex; flex-wrap: wrap; gap: .4em; align-items: center; padding: .5em; margin-top: .5em; border: 1px solid currentColor; border-radius: 10px; }
+.preview-screen .number-badge { font-size: inherit; min-width: 1.5em; min-height: 1.5em; }
+.stats-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin-bottom: 2rem; }
+.stat-card { padding: 1rem; text-align: center; }
+.stat-card strong { font-size: 2rem; }
+.stat-card small { font-size: 1rem; margin-left: .2rem; }
+.count-track { border-radius: 999px; overflow: hidden; }
+.recent-logs { list-style: none; padding: 0; }
+.recent-logs li { padding: 1rem; border: 1px solid var(--sm-line); border-radius: 14px; background: var(--sm-card); }
+.recent-logs time { color: var(--sm-muted); }
+@media (max-width: 1100px) { .view-layout { grid-template-columns: minmax(0, 1fr); } .settings-preview { max-width: 620px; width: 100%; } }
+@media (max-width: 650px) { .stats-grid { grid-template-columns: minmax(0, 1fr); } }
 </style>

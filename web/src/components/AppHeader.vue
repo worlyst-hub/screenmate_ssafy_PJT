@@ -2,6 +2,7 @@
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth.js'
 import { useUiStore } from '../stores/ui.js'
+import LoginPopover from './LoginPopover.vue'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -20,20 +21,22 @@ async function logout() {
 <template>
   <header class="site-header">
     <div class="container header-inner">
-      <RouterLink class="brand" to="/" aria-label="ScreenMate 홈">ScreenMate</RouterLink>
+      <RouterLink class="brand" to="/" aria-label="ScreenMate 홈"><span class="brand-badge" aria-hidden="true">S</span>ScreenMate</RouterLink>
       <nav aria-label="주 메뉴" class="header-links">
-        <RouterLink to="/">홈</RouterLink>
-        <RouterLink to="/install">설치 안내</RouterLink>
-        <RouterLink to="/community">설정 나눔</RouterLink>
+        <RouterLink to="/install" aria-label="1 설치">1 ↓ 설치</RouterLink>
+        <RouterLink to="/#guide" aria-label="2 사용 안내">2 ⓘ 사용 안내</RouterLink>
+        <RouterLink to="/community" aria-label="3 설정 나눔">3 ♡ 설정 나눔</RouterLink>
       </nav>
       <div class="header-actions">
-        <button type="button" aria-label="글자 작게" @click="ui.setFontScale(ui.fontScale - 0.1)">가−</button>
-        <button type="button" aria-label="글자 크게" @click="ui.setFontScale(ui.fontScale + 0.1)">가+</button>
         <template v-if="auth.isLoggedIn">
-          <RouterLink to="/settings" aria-label="내 설정">내 설정</RouterLink>
-          <button type="button" aria-label="로그아웃" @click="logout">로그아웃</button>
+          <RouterLink to="/settings" aria-label="4 내 설정">4 ⚙ 내 설정</RouterLink>
+          <button type="button" aria-label="5 로그아웃" @click="logout">5 ↪ 로그아웃</button>
         </template>
-        <RouterLink v-else to="/login" aria-label="로그인">로그인</RouterLink>
+        <LoginPopover v-else />
+        <div class="font-actions">
+          <button type="button" aria-label="6 글자 작게" :disabled="ui.fontScale <= 1" @click="ui.setFontScale(ui.fontScale - 0.1)">6 가−</button>
+          <button type="button" aria-label="7 글자 크게" :disabled="ui.fontScale >= 2" @click="ui.setFontScale(ui.fontScale + 0.1)">7 가+</button>
+        </div>
       </div>
     </div>
   </header>
