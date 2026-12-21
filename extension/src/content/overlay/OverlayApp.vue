@@ -5,12 +5,11 @@ import { contrastRatio, readableColor } from '../collect/color.js'
 import TopBar from './TopBar.vue'
 import HomeScreen from './HomeScreen.vue'
 import DetailScreen from './DetailScreen.vue'
-import CategoryHome from './CategoryHome.vue'
-import CategoryScreen from './CategoryScreen.vue'
-import { buildCategoryView } from '../view/categoryView.js'
+import WidgetScreen from './WidgetScreen.vue'
+import { buildWidgetView } from '../view/widgetView.js'
 import ConfirmCard from './ConfirmCard.vue'
 import { highContrastTheme } from './styles.js'
-import { recommendationItems, recommendedCommand } from '../recommend.js'
+import { recommendationItems } from '../recommend.js'
 
 const props = defineProps({
   model: { type: Object, default: undefined },
@@ -39,20 +38,33 @@ let statusTimer
 const status = ref('')
 const confirmation = ref(null)
 const size = computed(() => width.value / scale.value >= 1000 ? 'wide' : width.value / scale.value >= 650 ? 'mid' : 'narrow')
-// T-27: 카테고리 먼저 보여 주는 화면. 알림이 떠 있으면 null이고 기존 화면을 쓴다.
-const catPath = ref([])
-const catPages = ref({})
-const categoryView = computed(() => props.model && props.meta
-  ? buildCategoryView(props.model, props.meta, {
-    interests: props.interests ?? props.meta.interests ?? null, recommendations: recommendationItems.value,
-    path: catPath.value, pages: catPages.value, expanded: expanded.value,
+const widgetView = computed(() => props.model && props.meta
+  ? buildWidgetView(props.model, props.meta, {
+    interests: props.interests ?? props.meta.interests ?? null, expanded: expanded.value,
+    recommendations: recommendationItems.value,
   }) : null)
 const view = computed(() => {
   if (!props.model || !props.meta) return null
-  return buildEasyView(props.model, props.meta, { screen: screen.value, expanded: expanded.value })
+  const easy = buildEasyView(props.model, props.meta, { screen: screen.value, expanded: expanded.value })
+  const extra = typeof screen.value === 'object'
+    && widgetView.value?.extraCategories.find(category => category.key === screen.value.section)
+  if (!extra) return easy
+  let number = 1
+  const numbers = [{ no: 0, kind: 'back', target: 'home' }]
+  let hiddenCount = 0
+  const groups = extra.groups.map(group => {
+    const shown = expanded.value[extra.key] ? group.actions : group.actions.slice(0, 9)
+    hiddenCount += group.actions.length - shown.length
+    return { ...group, actions: shown.map(action => {
+      const no = number++
+      numbers.push({ no, kind: 'action', target: action.id })
+      return { ...action, no }
+    }) }
+  })
+  return { ...easy, screen: 'detail', numbers, detail: { ...extra, groups, hiddenCount } }
 })
 const emptyHome = computed(() => {
-  if (!view.value || view.value.screen !== 'home' || categoryView.value || recommendationItems.value.length) return false
+  if (!view.value || view.value.screen !== 'home' || widgetView.value || recommendationItems.value.length) return false
   const home = view.value.home
   return !home.dialog && !home.summary && !home.search
     && ![home.info, home.shortcuts, home.cards, home.accounts].some(items => items.length)
@@ -75,13 +87,7 @@ watch(address, (value, previous) => {
   if (value === previous) return
   screen.value = 'home'
   expanded.value = {}
-  catPath.value = []
-  catPages.value = {}
   positions.clear()
-})
-// 재수집 뒤 고른 카테고리가 사라졌으면 처음 화면으로 돌아간다.
-watch(categoryView, value => {
-  if (value && catPath.value.length && value.screen === 'categories') catPath.value = []
 })
 watch(view, value => {
   if (value?.screen === 'home' && screen.value !== 'home') screen.value = 'home'
@@ -93,8 +99,7 @@ watch(size, value => {
 onMounted(() => {
   disconnectControls = props.runCommand.connect?.({
     resolveNumber: async (no, action) => {
-      if (categoryView.value) return resolveCategoryNumber(no, action)
-      const numbers = view.value?.numbers
+      const numbers = view.value?.screen === 'home' && widgetView.value ? widgetView.value.numbers : view.value?.numbers
       const item = numbers?.find(item => item.no === no)
       if (!item) return undefined
       if (['action', 'tab'].includes(item.kind)) return item.target
@@ -117,11 +122,6 @@ onMounted(() => {
       return undefined
     },
     backToHome: async () => {
-      if (categoryView.value) {
-        if (!catPath.value.length) return false
-        await goBack()
-        return true
-      }
       if (view.value?.screen !== 'detail') return false
       await select('home')
       return true
@@ -170,57 +170,6 @@ function changeScale(direction) {
   scale.value = Math.min(2, Math.max(1, Math.round((scale.value + direction) * 10) / 10))
 }
 const openAction = id => props.runCommand({ action: 'OPEN', target: id })
-
-// 카테고리 화면 이동
-function findCard(key) {
-  const value = categoryView.value
-  return [...(value?.cards ?? []), ...(value?.carousel ?? [])].find(card => card.key === key)
-}
-async function focusScreen() {
-  await nextTick()
-  const container = root.value?.closest('.sm-overlay') ?? root.value
-  if (container) container.scrollTop = 0
-  root.value?.querySelector('.sm-cat-head h2, .sm-cat-card')?.focus({ preventScroll: true })
-}
-async function chooseCategory(key) {
-  const card = findCard(key)
-  catPath.value = [...catPath.value, key]
-  // 아직 내용이 없는 탭 카테고리는 원래 화면의 탭을 눌러 불러온다(재수집되면 내용이 채워진다).
-  if (card?.needsOpen && card.tabId) props.runCommand({ action: 'OPEN', target: card.tabId })
-  await focusScreen()
-}
-async function chooseChip(key) {
-  catPath.value = []
-  await chooseCategory(key)
-}
-async function goBack() {
-  catPath.value = catPath.value.slice(0, -1)
-  await focusScreen()
-}
-function choose(card) {
-  if ('items' in card || card.needsOpen) return chooseCategory(card.key)
-  return card.recommended ? props.runCommand(recommendedCommand(card.id)) : openAction(card.id)
-}
-function nextPage(key) {
-  catPages.value = { ...catPages.value, [key]: (catPages.value[key] ?? 0) + 1 >= (categoryView.value?.pageCount ?? 1) ? 0 : (catPages.value[key] ?? 0) + 1 }
-}
-async function resolveCategoryNumber(no, action) {
-  const item = categoryView.value.numbers.find(entry => entry.no === no)
-  if (!item) return undefined
-  if (item.kind === 'action') return item.target
-  if (action !== 'OPEN') return undefined
-  if (item.kind === 'card') await chooseCategory(item.target)
-  else if (item.kind === 'back') await goBack()
-  else if (item.kind === 'page') nextPage(item.target)
-  else if (item.kind === 'expand') expanded.value[item.target] = true
-  else if (item.kind === 'search') {
-    const input = root.value.querySelector('.sm-page-search input')
-    input?.focus()
-    if (input?.value.trim()) return { action: 'SEARCH', input: item.target, query: input.value }
-  }
-  await nextTick()
-  return true
-}
 const readPage = () => props.runCommand({ action: 'SUMMARIZE' })
 const readAction = id => props.runCommand({ action: 'READ', target: id })
 </script>
@@ -244,8 +193,7 @@ const readAction = id => props.runCommand({ action: 'READ', target: id })
           원래 화면으로
         </button>
       </section>
-      <CategoryHome v-else-if="categoryView && categoryView.screen === 'categories'" :view="categoryView" @choose="choose" @command="runCommand" @read="readPage" @open="openAction" />
-      <CategoryScreen v-else-if="categoryView" :view="categoryView" @back="goBack" @choose="choose" @chip="chooseChip" @open="openAction" @read="readAction" @expand="expanded[$event] = true" @page="nextPage" />
+      <WidgetScreen v-else-if="widgetView && view.screen === 'home'" :view="widgetView" @open="openAction" @command="runCommand" @select="select" @expand="expanded[$event] = true" @others="expanded.others = !expanded.others" />
       <HomeScreen v-else-if="view.screen === 'home'" :home="view.home" @open="openAction" @read="readPage" @command="runCommand" @select="select" @hidden="onClose" />
       <DetailScreen v-else :detail="view.detail" @back="select('home')" @select="select" @open="openAction" @read="readAction" @expand="expanded[$event] = true" />
     </div>
