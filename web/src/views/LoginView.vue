@@ -45,13 +45,13 @@ async function login() {
         <div class="mb-4">
           <label :for="embedded ? 'popover-password' : 'login-password'" class="form-label">비밀번호</label>
           <input :id="embedded ? 'popover-password' : 'login-password'" v-model="password" class="form-control" :type="visible ? 'text' : 'password'" autocomplete="current-password" required />
-          <button type="button" class="btn btn-outline-dark mt-2" :aria-pressed="visible" aria-label="3 비밀번호 보기" @click="visible = !visible">3 👁 {{ visible ? '비밀번호 숨기기' : '비밀번호 보기' }}</button>
+          <button type="button" class="btn btn-outline-dark mt-2" :aria-pressed="visible" aria-label="비밀번호 보기" @click="visible = !visible">{{ visible ? '비밀번호 숨기기' : '비밀번호 보기' }}</button>
         </div>
         <p v-if="error" class="field-errors" role="alert">{{ error }}</p>
-        <button class="btn btn-primary w-100" aria-label="1 로그인">1 → {{ busy ? '들어가는 중…' : '로그인' }}</button>
+        <button class="btn btn-primary w-100" aria-label="로그인">{{ busy ? '들어가는 중…' : '로그인' }}</button>
       </fieldset>
     </form>
-    <div class="account-divider"><p>처음이신가요?</p><RouterLink class="btn btn-outline-dark w-100" :to="{ name: 'signup', query: { next: nextPath } }" aria-label="2 회원가입">2 ✎ 회원가입</RouterLink></div>
+    <div class="account-divider"><p>처음이신가요?</p><RouterLink class="btn btn-outline-dark w-100" :to="{ name: 'signup', query: { next: nextPath } }" aria-label="회원가입">회원가입</RouterLink></div>
   </AccountPage>
 </template>
 

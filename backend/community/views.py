@@ -13,7 +13,9 @@ class IsAuthorOrReadOnly(permissions.BasePermission):
     message = "내가 쓴 글이나 댓글만 고치거나 지울 수 있어요."
 
     def has_object_permission(self, request, view, obj):
-        return request.method in permissions.SAFE_METHODS or obj.user_id == request.user.pk
+        return (request.method in permissions.SAFE_METHODS
+                or obj.user_id == request.user.pk
+                or (request.method == "DELETE" and request.user.is_staff))
 
 
 class PostPagination(PageNumberPagination):

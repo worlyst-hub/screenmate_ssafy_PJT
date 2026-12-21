@@ -6,6 +6,10 @@ export function normalizeText(text) {
   return String(text ?? '').replace(/\s+/g, ' ').trim()
 }
 
+export function stripSelectionState(text) {
+  return normalizeText(text).replace(/(?:\s*(?:선택됨|현재\s*선택)|\s+selected)$/i, '').trim()
+}
+
 export function readVisibleText(el, options = {}) {
   const visible = options.isVisible ?? isVisible
   const cache = options.textCache
@@ -49,7 +53,9 @@ export function getLabel(el, options = {}) {
       ? el.getAttribute('value') : '',
   ]
   for (const read of candidates) {
-    const label = normalizeText(read())
+    const raw = normalizeText(read())
+    const label = el.matches('button, [role="button"], [role="tab"], a, input[type="button"], input[type="submit"], input[type="reset"]')
+      ? stripSelectionState(raw) : raw
     // 먼저 가려야 길이 제한 경계에 걸친 연락처도 일부가 노출되지 않는다.
     if (label) return maskText(label).slice(0, 80)
   }

@@ -5,12 +5,13 @@ import { isNoise, isAdvertisement } from './noise.js'
 import { pickSiteColor, pickSitePalette } from './color.js'
 import { actionIcon, shortcutElements } from './icons.js'
 import { collectInfo } from './info.js'
-import { collectWidgets } from './widgets.js'
-import { getLabel, normalizeText, readVisibleText } from './label.js'
+import { collectWidgets, linkWidgets } from './widgets.js'
+import { getLabel, normalizeText, readVisibleText, stripSelectionState } from './label.js'
 import { actionSelector, classify } from './classify.js'
 import { tagElement } from './tag.js'
 import { maskText } from './mask.js'
-import { groupActions } from './sections.js'
+import { groupActions, ownHeading } from './sections.js'
+import { isAccountLabel, sectionRole } from './roles.js'
 import { isCarouselControl } from './carousel.js'
 import { groupSections, sectionActionLimit } from '../view/easyView.js'
 
@@ -34,10 +35,20 @@ function isCloseAction(el, label) {
 
 function isScreenControl(el, label, options) {
   return ['aria-expanded', 'aria-haspopup', 'aria-pressed'].some(name => el.hasAttribute(name))
-    || /(?:펼치기|접기|열기|더보기\s*닫기|설정|편집|새로고침|재생|일시\s*정지|정지|(?:이전|다음)(?:\s*(?:페이지|목록|슬라이드))?|도움말(?:\s*보기)?)$/.test(label)
+    || /(?:펼치기|펼침|접기|접힘|열기|더보기\s*닫기|설정|편집|새로고침|재생|일시\s*정지|정지|(?:이전|다음)(?:\s*(?:페이지|목록|슬라이드))?|도움말(?:\s*보기)?)$/.test(label)
     || /(?:글자\s*크기|화면\s*크기|다크\s*모드|언어\s*선택)$/.test(label)
     || /layer|toggle|setting|fold/i.test(`${el.id} ${el.getAttribute('class') ?? ''}`)
     || isCarouselControl(el, label, options)
+}
+
+// 온도(°, ℃)와 날씨 낱말, 또는 지수·종목 이름과 등락률(%)이 함께 있는 짧은 링크
+function isInfoLabel(label = '') {
+  if (Array.from(label).length > 60) return false
+  const weather = /-?\d+(?:\.\d+)?\s*(?:°|℃|˚C)/.test(label)
+    && /맑음|흐림|구름|비|눈|소나기|최저|최고|미세/.test(label)
+  const stock = /\d[\d,]*(?:\.\d+)?/.test(label) && /[+-]?\d+(?:\.\d+)?\s*%/.test(label)
+    && /코스피|코스닥|나스닥|다우|환율|상승|하락|보합/.test(label)
+  return weather || stock
 }
 
 function blockText(block) {
@@ -214,34 +225,32 @@ function findSearchButton(input, candidates) {
 
 function regionLabel(el, options) {
   for (let parent = el.parentElement; parent && parent.tagName !== 'BODY'; parent = parent.parentElement) {
-    const heading = Array.from(parent.children).find(child =>
-      child.matches('h1, h2, h3, h4, h5, h6, [role="heading"]') && options.isVisible(child))
+    // 버튼이 수십 개 든 큰 틀까지 올라가면 다른 구역 제목을 빌려 오게 된다(예: "공지사항 · 로그인").
+    if (parent.querySelectorAll(actionSelector).length > 40) break
+    let heading = ownHeading(parent, options)
+    // 버튼보다 뒤에 나오는 제목은 그 버튼의 구역 이름이 아니다.
+    if (heading && !(heading.compareDocumentPosition(el) & 4)) heading = null
     const label = normalizeText(parent.getAttribute('aria-label'))
       || normalizeText(parent.getAttribute('title'))
       || (heading ? readVisibleText(heading, options) : '')
     if (label) return maskText(label).slice(0, 80)
+    if (parent.matches('section, article, aside, main, [role="region"]')) break
   }
   return ''
 }
 
-function distinguishLabels(candidates, options) {
+// keep(candidate)가 참인 버튼(바로가기·계정)은 이름을 짧게 그대로 두고, 겹치면 다른 쪽에 구역 이름을 붙인다.
+function distinguishLabels(candidates, options, keep = () => false) {
   const count = labels => {
     const counts = new Map()
     for (const label of labels) counts.set(label, (counts.get(label) ?? 0) + 1)
     return counts
   }
   const withContext = (label, context) => context
-    ? `${label.slice(0, 40)} (${context.slice(0, 37)})` : label
+    ? `${context.slice(0, 37)} · ${label.slice(0, 40)}` : label
   const originalCounts = count(candidates.map(candidate => candidate.label))
-  const labels = candidates.map(candidate => originalCounts.get(candidate.label) > 1
-    ? withContext(candidate.label, candidate.heading) : candidate.label)
-  const headingCounts = count(labels)
-  for (let index = 0; index < candidates.length; index += 1) {
-    if (headingCounts.get(labels[index]) < 2) continue
-    const candidate = candidates[index]
-    const region = regionLabel(candidate.el, options)
-    if (region) labels[index] = withContext(candidate.label, region)
-  }
+  const labels = candidates.map(candidate => originalCounts.get(candidate.label) > 1 && !keep(candidate)
+    ? withContext(candidate.label, regionLabel(candidate.el, options)) : candidate.label)
 
   // 영역 이름까지 같으면 순번을 붙인다. 원래 이름에 순번이 있어도 충돌하지 않는다.
   const reserved = new Set(labels)
@@ -403,36 +412,77 @@ export async function collectPage({
   }
   const required = new Set(submitButtons.values())
   const controls = new Set(allCandidates.filter(candidate => !candidate.dialog
-    && !required.has(candidate.el) && !/(?:로그인|회원가입|log\s*in|sign\s*(?:in|up))$/i.test(candidate.label)
+    && !required.has(candidate.el) && !isAccountLabel(candidate.label)
     && !/^(?:검색|search)$/i.test(candidate.label)
     && isScreenControl(candidate.el, candidate.label, options)).map(candidate => candidate.el))
   const iconElements = new Map(allCandidates.flatMap(candidate => {
     const icon = actionIcon(candidate.el, options)
     return icon ? [[candidate.el, icon]] : []
   }))
-  const shortcuts = shortcutElements(allCandidates.filter(candidate => !controls.has(candidate.el)), iconElements)
+  const shortcuts = shortcutElements(allCandidates.filter(candidate => !controls.has(candidate.el)), iconElements, options)
   // 검색 연결을 먼저 확정한 뒤 메뉴와 넘겨 보기 조작을 분류한다.
   for (const candidate of navCandidates) {
-    if (required.has(candidate.el) || shortcuts.has(candidate.el)) actionCandidates.push(candidate)
+    if (required.has(candidate.el) || shortcuts.has(candidate.el) || isAccountLabel(candidate.label)) actionCandidates.push(candidate)
   }
-  const eligible = actionCandidates.filter(candidate => !controls.has(candidate.el))
+  // 같은 이름의 계정 버튼(예: 머리말과 본문의 "로그인")은 처음 것 하나만 남긴다.
+  const accountNames = new Set()
+  const eligible = actionCandidates.filter(candidate => !controls.has(candidate.el)).filter(candidate => {
+    if (candidate.dialog || !isAccountLabel(candidate.label)) return true
+    if (accountNames.has(candidate.label)) return false
+    accountNames.add(candidate.label)
+    return true
+  })
+  // 날씨·증시 정보 링크는 문서 순서로 최대 10개까지만 앞으로 당긴다.
+  const infoLinks = new Set(eligible.filter(candidate => isInfoLabel(candidate.label))
+    .slice(0, 10).map(candidate => candidate.el))
   const priority = candidate => {
     if (candidate.dialog) return 0
     // 아이콘 줄(바로 가기)은 머리말에 있어도 본문 버튼 50개 제한에 밀리지 않게 한다.
     // 계정 버튼(이름이 로그인·회원가입으로 끝남)도 본문 50개 제한에 밀리지 않게 한다.
     if (required.has(candidate.el) || shortcuts.has(candidate.el)
-      || /(?:로그인|회원가입|log\s*in|sign\s*(?:in|up))$/i.test(candidate.label)) return 1
+      || isAccountLabel(candidate.label)) return 1
+    // 날씨·증시처럼 숫자로 된 정보 링크는 화면 오른쪽 아래에 있어도 50개 안에 들게 한다.
+    if (infoLinks.has(candidate.el)) return 1
     return main?.contains(candidate.el) ? 2 : 3
   }
   const prioritized = eligible.filter(candidate => candidate.label)
     .sort((a, b) => priority(a) - priority(b))
-  const selected = new Set(prioritized.slice(0, 50).map(candidate => candidate.el))
-  const selectedCandidates = eligible.filter(candidate => selected.has(candidate.el))
   const firstSearch = inputCandidates.find(input => input.kind === 'search' && !input.sensitive)
   const searchElement = firstSearch && submitButtons.get(firstSearch.el)
+  const body = eligible.filter(candidate => candidate.label && !candidate.dialog && candidate.el !== searchElement)
+  // 이름 없는 기본 구역끼리 합쳐져도 바로가기·계정의 역할이 본문과 섞이지 않게 한다.
+  const category = candidate => isAccountLabel(candidate.label) ? 'account'
+    : shortcuts.has(candidate.el) ? 'shortcut' : 'body'
+  const allGroups = ['body', 'shortcut', 'account'].flatMap(kind =>
+    groupActions(body.filter(candidate => category(candidate) === kind), {
+      ...options, roleForGroup: group => sectionRole(group, options, shortcuts),
+    }))
+  const groupByElement = new Map(allGroups.flatMap(group => group.candidates.map(item => [item.el, group])))
+  const selected = new Set(prioritized.filter(candidate => priority(candidate) <= 1)
+    .slice(0, 50).map(candidate => candidate.el))
+  const counts = new Map()
+  // 큰 목록이 뒤쪽 구역을 밀어내지 않도록 첫 몫을 나누고, 남은 자리는 원래 우선순위대로 채운다.
+  for (const candidate of prioritized) {
+    if (selected.size >= 50) break
+    if (selected.has(candidate.el)) continue
+    const group = groupByElement.get(candidate.el)
+    const limit = ['feed', 'guide', 'directory'].includes(group?.role) ? 4 : 8
+    const count = counts.get(group) ?? 0
+    if (count >= limit) continue
+    selected.add(candidate.el)
+    counts.set(group, count + 1)
+  }
+  for (const candidate of prioritized) {
+    if (selected.size >= 50) break
+    selected.add(candidate.el)
+  }
+  const selectedCandidates = eligible.filter(candidate => selected.has(candidate.el))
   const searchCandidate = selectedCandidates.find(candidate => candidate.el === searchElement)
-  const sectionGroups = groupActions(selectedCandidates.filter(candidate =>
-    !candidate.dialog && candidate !== searchCandidate), options)
+  const sectionGroups = allGroups.map(group => ({ ...group,
+    candidates: group.candidates.filter(candidate => selected.has(candidate.el)),
+  })).filter(group => group.candidates.length)
+    .sort((a, b) => Number(!a.candidates.some(item => priority(item) === 1))
+      - Number(!b.candidates.some(item => priority(item) === 1)))
   const displaySections = groupSections(sectionGroups.map(group => ({
     title: group.title, kind: group.kind, actions: group.candidates,
   })))
@@ -445,15 +495,18 @@ export async function collectPage({
   const chosen = [
     ...selectedCandidates.filter(candidate => candidate.dialog && candidate !== searchCandidate),
     ...(searchCandidate ? [searchCandidate] : []),
-    ...[...visibleCandidates, ...foldedCandidates].map(candidate => candidatesByElement.get(candidate.el)),
+    ...selectedCandidates.filter(candidate => !candidate.dialog && candidate !== searchCandidate && priority(candidate) === 1),
+    ...[...visibleCandidates, ...foldedCandidates].filter(candidate => priority(candidate) > 1)
+      .map(candidate => candidatesByElement.get(candidate.el)),
   ]
   const bodyCandidates = chosen.filter(candidate => !candidate.dialog)
-  const bodyLabels = distinguishLabels(bodyCandidates, options)
+  const bodyLabels = distinguishLabels(bodyCandidates, options, candidate =>
+    shortcuts.has(candidate.el) || isAccountLabel(candidate.label) || required.has(candidate.el))
   const labelsByElement = new Map(bodyCandidates.map((candidate, index) => [candidate.el, bodyLabels[index]]))
   const actionLabels = chosen.map(candidate => candidate.dialog
     ? candidate.label : labelsByElement.get(candidate.el))
   const chosenNav = navCandidates.filter(candidate => candidate.label && !required.has(candidate.el)
-    && !shortcuts.has(candidate.el) && !controls.has(candidate.el)).slice(0, 30)
+    && !shortcuts.has(candidate.el) && !isAccountLabel(candidate.label) && !controls.has(candidate.el)).slice(0, 30)
   const navLabels = distinguishLabels(chosenNav, options)
   const chosenBlocks = blocks.sort((a, b) => Number(b.dialog) - Number(a.dialog)).slice(0, 200)
 
@@ -504,10 +557,13 @@ export async function collectPage({
     }
     return group.box
   }
+  // 계정 버튼은 화면 여러 곳에서 모아 한 묶음으로 만들기 때문에, 감싼 큰 상자의 제목(예: 금융, 공지사항)을 쓰지 않는다.
   const sections = sectionGroups.map(group => ({
-    title: group.title,
+    title: group.role === 'account' ? '내 계정' : group.title,
     topic: group.topic,
     kind: group.kind,
+    // 날씨·증시 값이 든 링크만 모인 구역은 기사 제목이 아니라 정보 구역이다.
+    role: group.candidates.length && group.candidates.every(candidate => infoLinks.has(candidate.el)) ? 'info' : group.role,
     tabIds: group.candidates.filter(candidate => candidate.el.matches('[role="tab"]')
       || candidate.el.closest('[role="tablist"]') || group.title === '분류')
       .map(candidate => candidate.el.getAttribute('data-sm-id')),
@@ -518,15 +574,29 @@ export async function collectPage({
       groups.get(box).push(candidate.el.getAttribute('data-sm-id'))
       return groups
     }, new Map()).values()],
-    displayTitle: !group.topicSplit && sectionContainer(group) !== group.box
+    displayTitle: group.role !== 'account' && !group.topicSplit && sectionContainer(group) !== group.box
       ? maskText(sectionContainer(group).getAttribute('aria-label') || (sectionContainer(group).querySelector('h2, h3, h4')
         ? readVisibleText(sectionContainer(group).querySelector('h2, h3, h4'), options) : '')) : '',
     actionIds: group.candidates.map(candidate => candidate.el.getAttribute('data-sm-id')),
   }))
   const sensitiveElements = inputCandidates.filter(item => item.sensitive).map(item => item.el)
+  const sectionElements = sectionGroups.map(group => ({ box: sectionContainer(group),
+    key: group.candidates[0]?.el.getAttribute('data-sm-id') || group.title }))
+  // 우선순위 정렬로 앞에 온 body 계정 묶음보다 실제 정보 상자를 감싼 안쪽 구역을 택한다.
+  const depth = el => { let count = 0; for (; el; el = el.parentElement) count += 1; return count }
+  sectionElements.sort((a, b) => depth(b.box) - depth(a.box))
   const info = collectInfo(doc, options, sensitiveElements,
-    sectionGroups.map(group => ({ box: sectionContainer(group), key: group.candidates[0]?.el.getAttribute('data-sm-id') || group.title })))
+    sectionElements)
   const widgets = collectWidgets({ doc, groups: sectionGroups, sections, info, options, tag, sensitiveElements })
+  // 날씨·증시 상자를 못 찾았어도 값이 든 정보 링크가 있으면 그 이름으로 위젯을 만든다.
+  for (const widget of linkWidgets(chosen.filter(candidate => infoLinks.has(candidate.el))
+    .map(candidate => ({ id: candidate.el.getAttribute('data-sm-id'), label: candidate.label })))) {
+    if (!widgets.some(item => item.kind === widget.kind)) widgets.push(widget)
+  }
+  for (const widget of widgets.filter(widget => widget.role === 'info' && widget.sectionKey)) {
+    const section = sections.find(section => section.actionIds.includes(widget.sectionKey))
+    if (section && section.role === 'other') section.role = 'info'
+  }
   for (const el of oldTags) {
     if (!used.has(el)) el.removeAttribute('data-sm-id')
   }
@@ -538,13 +608,18 @@ export async function collectPage({
       icons: Object.fromEntries([...chosen, ...chosenNav].filter(item => iconElements.has(item.el))
         .map(item => [item.el.getAttribute('data-sm-id'), iconElements.get(item.el)])),
       shortcuts: chosen.filter(item => shortcuts.has(item.el)).map(item => item.el.getAttribute('data-sm-id')),
-      accounts: [...chosen, ...chosenNav].filter(item => !item.dialog && /(?:로그인|회원가입|log\s*in|sign\s*(?:in|up))$/i.test(item.label))
+      accounts: chosen.filter(item => !item.dialog && item.label && isAccountLabel(item.label))
         .map(item => item.el.getAttribute('data-sm-id')),
       selectedTabs: chosen.filter(item => item.el.getAttribute('aria-selected') === 'true')
         .map(item => item.el.getAttribute('data-sm-id')),
-      labels: Object.fromEntries(chosen.filter(item => item.kind === 'link').map(item =>
-        [item.el.getAttribute('data-sm-id'), maskText(readVisibleText(item.el, options)
-          || item.el.getAttribute('aria-label') || item.el.getAttribute('title') || item.label)])),
+      labels: Object.fromEntries(chosen.filter(item => item.kind === 'link').map(item => {
+        const fullLabel = maskText(stripSelectionState(readVisibleText(item.el, options)
+          || item.el.getAttribute('aria-label') || item.el.getAttribute('title') || item.label))
+        // 짧은 중복 링크는 화면이 meta.labels를 우선 사용해도 구역 이름을 유지한다.
+        // 긴 기사 제목은 기존처럼 잘리지 않은 본문을 전달한다.
+        const label = fullLabel.length <= 80 ? labelsByElement.get(item.el) || item.label : fullLabel
+        return [item.el.getAttribute('data-sm-id'), label]
+      })),
       info,
       widgets,
       dialog: {

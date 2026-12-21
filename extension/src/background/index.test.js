@@ -1,0 +1,49 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { MESSAGE_TYPES } from '../shared/messages.js'
+
+test('background의 질문 다듬기 메시지를 기존 답변·검색과 분리한다', async t => {
+  const listeners = []
+  const previousChrome = globalThis.chrome
+  const previousRequest = globalThis.screenmateTestPost
+  const calls = []
+  let response = { ok: true, json: async () => ({ query: '서울 날씨' }) }
+  globalThis.screenmateTestPost = async (...args) => { calls.push(args); return response }
+  globalThis.chrome = {
+    runtime: { onMessage: { addListener: listener => listeners.push(listener) } },
+    commands: { onCommand: { addListener() {} } },
+  }
+  t.after(() => {
+    if (previousChrome === undefined) delete globalThis.chrome
+    else globalThis.chrome = previousChrome
+    if (previousRequest === undefined) delete globalThis.screenmateTestPost
+    else globalThis.screenmateTestPost = previousRequest
+  })
+  const url = new URL('./index.js', import.meta.url)
+  // 외부 I/O와 무관한 시작 등록만 제외하고 실제 메시지 처리기를 실행한다.
+  let source = await readFile(url, 'utf8')
+  source = source.replace("import './sync.js'", '').replace("import './recommend.js'", '')
+    .replace("import { assistRequest, postAssist } from './api.js'",
+      'const assistRequest = globalThis.screenmateTestPost; const postAssist = globalThis.screenmateTestPost')
+    .replace(/from\s+['"]([^'"]+)['"]/g, (_, path) => `from ${JSON.stringify(new URL(path, url).href)}`)
+  await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`)
+  const send = payload => new Promise(resolve => {
+    let handled = false
+    for (const listener of listeners) {
+      if (listener({ type: MESSAGE_TYPES.SPEECH_TEXT, payload }, {}, resolve)) handled = true
+    }
+    assert.equal(handled, true)
+  })
+  assert.deepEqual(await send({ refine: '   ' }), { error: '궁금한 내용을 입력해 주세요.' })
+  assert.equal(calls.length, 0)
+  assert.deepEqual(await send({ refine: '  오늘 날씨  ' }), { data: { query: '서울 날씨' } })
+  assert.deepEqual(calls.at(-1), ['/search-query/', { text: '오늘 날씨' }])
+  await send({ refine: '  ' + '가'.repeat(301) + '  ' })
+  assert.equal(calls.at(-1)[1].text, '가'.repeat(300))
+  response = { ok: false, json: async () => ({ detail: '검색할 내용을 다시 말해 주세요.' }) }
+  assert.deepEqual(await send({ refine: '???' }), { error: '검색할 내용을 다시 말해 주세요.' })
+  response = { ok: true, json: async () => ({ answer: '기존 답변' }) }
+  assert.deepEqual(await send({ question: '기존 질문' }), { data: { answer: '기존 답변' } })
+  assert.equal(calls.at(-1)[0], '/answers/')
+})

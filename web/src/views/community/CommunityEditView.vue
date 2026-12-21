@@ -27,6 +27,6 @@ watch(() => route.params.id, async (id) => {
     <p v-if="loading" role="status">글을 불러오고 있어요…</p>
     <p v-if="message" role="alert">{{ message }}</p>
     <PostForm v-if="post" :key="post.id" :post="post" @saved="router.push('/community/' + $event.id)" @cancel="router.back()" />
-    <RouterLink v-else-if="!loading" to="/community">← 목록으로</RouterLink>
+    <RouterLink v-else-if="!loading" to="/community">목록으로</RouterLink>
   </section>
 </template>
