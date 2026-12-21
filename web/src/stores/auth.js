@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import client from '../api/client.js'
 import { connectExtension, disconnectExtension } from '../extension.js'
+import { useUiStore } from './ui.js'
 
 export const useAuthStore = defineStore('auth', {
   state: () => ({ token: localStorage.getItem('sm_token') }),
@@ -15,6 +16,7 @@ export const useAuthStore = defineStore('auth', {
       const { data } = await client.post('/auth/login/', { username, password })
       this.setToken(data.key)
       void connectExtension(data.key)
+      void useUiStore().syncFromServer()
       return data
     },
     async logout() {
@@ -23,12 +25,14 @@ export const useAuthStore = defineStore('auth', {
       } finally {
         this.setToken(null)
         void disconnectExtension()
+        useUiStore().setHighContrast(false)
       }
     },
     async signup(payload) {
       const { data } = await client.post('/auth/registration/', payload)
       this.setToken(data.key)
       void connectExtension(data.key)
+      void useUiStore().syncFromServer()
       return data
     },
   },

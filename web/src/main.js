@@ -14,5 +14,8 @@ const pinia = createPinia()
 app.use(pinia)
 useUiStore(pinia).initialize()
 const auth = useAuthStore(pinia)
-if (auth.isLoggedIn) void connectExtension(auth.token)
+if (auth.isLoggedIn) {
+  void connectExtension(auth.token)
+  void useUiStore(pinia).syncFromServer()
+}
 app.use(router).mount('#app')
