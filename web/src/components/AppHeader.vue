@@ -21,14 +21,14 @@ async function logout() {
     <div class="container header-inner">
       <RouterLink class="brand" to="/" aria-label="ScreenMate 홈"><span class="brand-badge" aria-hidden="true">S</span>ScreenMate</RouterLink>
       <nav aria-label="주 메뉴" class="header-links">
-        <RouterLink to="/install" aria-label="1 설치">1 ↓ 설치</RouterLink>
-        <RouterLink to="/#guide" aria-label="2 사용 안내">2 ⓘ 사용 안내</RouterLink>
-        <RouterLink to="/community" aria-label="3 설정 나눔">3 ♡ 설정 나눔</RouterLink>
+        <RouterLink to="/install" aria-label="설치">설치</RouterLink>
+        <RouterLink to="/#guide" aria-label="사용 안내">사용 안내</RouterLink>
+        <RouterLink to="/community" aria-label="설정 나눔">설정 나눔</RouterLink>
       </nav>
       <div class="header-actions">
         <template v-if="auth.isLoggedIn">
-          <RouterLink to="/settings" aria-label="4 내 설정">4 ⚙ 내 설정</RouterLink>
-          <button type="button" aria-label="5 로그아웃" @click="logout">5 ↪ 로그아웃</button>
+          <RouterLink to="/settings" aria-label="내 설정">내 설정</RouterLink>
+          <button type="button" aria-label="로그아웃" @click="logout">로그아웃</button>
         </template>
         <LoginPopover v-else />
       </div>

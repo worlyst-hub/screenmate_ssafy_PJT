@@ -15,20 +15,19 @@ const DEFAULTS = Object.freeze({
 })
 // api/community.js의 이름표와 같은 순서·이름 (SKETCH 2-5)
 const MENU_BUTTONS = [
-  { id: 'voice', label: '말하기', icon: '🎤' },
-  { id: 'summary', label: '요약 듣기', icon: '🔊' },
-  { id: 'easy', label: '쉬운 화면', icon: '🔍' },
-  { id: 'font', label: '글자 크게', icon: '가' },
-  { id: 'phone', label: '폰으로 말하기', icon: '📱' },
-  { id: 'disconnect', label: '연결 끊기', icon: '⛔' },
+  { id: 'voice', label: '말하기' },
+  { id: 'summary', label: '요약 듣기' },
+  { id: 'easy', label: '쉬운 화면' },
+  { id: 'font', label: '글자 크게' },
+  { id: 'phone', label: '폰으로 말하기' },
+  { id: 'disconnect', label: '연결 끊기' },
 ]
 const TABS = [
-  { id: 'view', label: '보기·듣기', icon: '👓' },
-  { id: 'menu', label: '메뉴·폰 연결', icon: '📱' },
-  { id: 'interests', label: '관심사', icon: '★' },
-  { id: 'logs', label: '내 이용 기록', icon: '▤' },
+  { id: 'view', label: '보기·듣기' },
+  { id: 'menu', label: '메뉴·폰 연결' },
+  { id: 'interests', label: '관심사' },
+  { id: 'logs', label: '내 이용 기록' },
 ]
-const TOPIC_ICONS = { news: '📰', sports: '⚽', entertainment: '🎬', finance: '🏦', shopping: '🛒', blog: '✍', weather: '☀', map: '🗺', mail: '✉', community: '👥', government: '🏛', health: '💚', travel: '🧳', food: '🍚' }
 const PERIODS = [{ value: 'today', label: '오늘' }, { value: 'week', label: '이번 주' }, { value: 'all', label: '전체' }]
 
 const route = useRoute()
@@ -262,15 +261,15 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
     <div v-if="loading" role="status">설정을 불러오는 중이에요…</div>
     <div v-else-if="loadError" role="alert">
       <p>{{ loadError }}</p>
-      <button type="button" class="btn btn-outline-dark" aria-label="1 다시 불러오기" @click="load">1 ↻ 다시 불러오기</button>
+      <button type="button" class="btn btn-outline-dark" aria-label="다시 불러오기" @click="load">다시 불러오기</button>
     </div>
 
     <template v-else>
       <div class="settings-tabs" role="tablist" aria-label="설정 종류">
         <button v-for="(item, index) in TABS" :id="`tab-${item.id}`" :key="item.id" ref="tabButtons" type="button" role="tab"
           :aria-selected="tab === item.id" :aria-controls="`panel-${item.id}`" :tabindex="tab === item.id ? 0 : -1"
-          :aria-label="`${index + 1} ${item.label}`" @click="tab = item.id" @keydown="onTabKey($event, index)">
-          {{ index + 1 }} {{ item.icon }} {{ item.label }}
+          :aria-label="`${item.label}`" @click="tab = item.id" @keydown="onTabKey($event, index)">
+          {{ item.label }}
         </button>
       </div>
 
@@ -280,34 +279,34 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
         <fieldset>
           <legend>글자 크기</legend>
           <div class="row-controls">
-            <button type="button" class="btn btn-outline-dark" aria-label="1 글자 작게" :disabled="form.font_scale <= 1" @click="changeFont(-0.1)">1 가−</button>
+            <button type="button" class="btn btn-outline-dark" aria-label="글자 작게" :disabled="form.font_scale <= 1" @click="changeFont(-0.1)">작게</button>
             <div class="range-value"><input v-model.number="form.font_scale" type="range" min="1" max="2" step="0.1" aria-label="글자 크기 배율" aria-describedby="error-font" /><output aria-live="polite">{{ form.font_scale.toFixed(1) }}배</output></div>
-            <button type="button" class="btn btn-outline-dark" aria-label="2 글자 크게" :disabled="form.font_scale >= 2" @click="changeFont(0.1)">2 가+</button>
+            <button type="button" class="btn btn-outline-dark" aria-label="글자 크게" :disabled="form.font_scale >= 2" @click="changeFont(0.1)">크게</button>
           </div>
           <FieldErrors id="error-font" :errors="errors.font_scale" />
         </fieldset>
 
         <fieldset>
           <legend>고대비 (검은 바탕에 흰 글씨)</legend>
-          <button type="button" class="switch-button" role="switch" :aria-checked="form.high_contrast" aria-label="3 고대비" @click="form.high_contrast = !form.high_contrast">
-            <span class="switch-track" aria-hidden="true"><span /></span><span>3 ◐ {{ form.high_contrast ? '켜짐' : '꺼짐' }}</span>
+          <button type="button" class="switch-button" role="switch" :aria-checked="form.high_contrast" aria-label="고대비" @click="form.high_contrast = !form.high_contrast">
+            <span class="switch-track" aria-hidden="true"><span /></span><span>{{ form.high_contrast ? '켜짐' : '꺼짐' }}</span>
           </button>
         </fieldset>
 
         <fieldset>
           <legend>읽기 속도 <span class="hint">(소리는 확장 프로그램이 읽어 줘요)</span></legend>
           <div class="row-controls">
-            <button type="button" class="btn btn-outline-dark" aria-label="4 읽기 느리게" :disabled="form.tts_rate <= 0.5" @click="form.tts_rate = round(Math.max(0.5, form.tts_rate - 0.1))">4 − 느리게</button>
+            <button type="button" class="btn btn-outline-dark" aria-label="읽기 느리게" :disabled="form.tts_rate <= 0.5" @click="form.tts_rate = round(Math.max(0.5, form.tts_rate - 0.1))">느리게</button>
             <div class="range-value"><input v-model.number="form.tts_rate" type="range" min="0.5" max="2" step="0.1" aria-label="읽기 속도 배율" aria-describedby="error-rate" /><output aria-live="polite">{{ Number(form.tts_rate).toFixed(1) }}배</output></div>
-            <button type="button" class="btn btn-outline-dark" aria-label="5 읽기 빠르게" :disabled="form.tts_rate >= 2" @click="form.tts_rate = round(Math.min(2, form.tts_rate + 0.1))">5 ＋ 빠르게</button>
+            <button type="button" class="btn btn-outline-dark" aria-label="읽기 빠르게" :disabled="form.tts_rate >= 2" @click="form.tts_rate = round(Math.min(2, form.tts_rate + 0.1))">빠르게</button>
           </div>
           <FieldErrors id="error-rate" :errors="errors.tts_rate" />
         </fieldset>
 
         <fieldset>
           <legend>페이지를 열면 자동으로 읽어 주기</legend>
-          <button type="button" class="switch-button" role="switch" :aria-checked="form.auto_read" aria-label="6 자동 읽기" @click="form.auto_read = !form.auto_read">
-            <span class="switch-track" aria-hidden="true"><span /></span><span>6 ▷ {{ form.auto_read ? '켜짐' : '꺼짐' }}</span>
+          <button type="button" class="switch-button" role="switch" :aria-checked="form.auto_read" aria-label="자동 읽기" @click="form.auto_read = !form.auto_read">
+            <span class="switch-track" aria-hidden="true"><span /></span><span>{{ form.auto_read ? '켜짐' : '꺼짐' }}</span>
           </button>
         </fieldset>
         </div>
@@ -328,15 +327,15 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
         <fieldset>
           <legend>메뉴 위치</legend>
           <div class="row-controls">
-            <button type="button" class="btn btn-outline-dark" :aria-pressed="form.menu_side === 'left'" aria-label="1 메뉴 왼쪽" @click="form.menu_side = 'left'">1 ◀ 왼쪽</button>
-            <button type="button" class="btn btn-outline-dark" :aria-pressed="form.menu_side === 'right'" aria-label="2 메뉴 오른쪽" @click="form.menu_side = 'right'">2 오른쪽 ▶</button>
+            <button type="button" class="btn btn-outline-dark" :aria-pressed="form.menu_side === 'left'" aria-label="메뉴 왼쪽" @click="form.menu_side = 'left'">왼쪽</button>
+            <button type="button" class="btn btn-outline-dark" :aria-pressed="form.menu_side === 'right'" aria-label="메뉴 오른쪽" @click="form.menu_side = 'right'">오른쪽</button>
           </div>
         </fieldset>
 
         <fieldset>
           <legend>메뉴를 처음부터 펼쳐 두기</legend>
-          <button type="button" class="btn btn-outline-dark toggle" :aria-pressed="form.menu_open" aria-label="3 메뉴 펼쳐 두기" @click="form.menu_open = !form.menu_open">
-            3 {{ form.menu_open ? '● 켜짐' : '○ 꺼짐' }}
+          <button type="button" class="btn btn-outline-dark toggle" :aria-pressed="form.menu_open" aria-label="메뉴 펼쳐 두기" @click="form.menu_open = !form.menu_open">
+            {{ form.menu_open ? '켜짐' : '꺼짐' }}
           </button>
         </fieldset>
 
@@ -346,13 +345,13 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
             <li v-for="(id, index) in order" :key="id">
               <label class="menu-check">
                 <input type="checkbox" :checked="shown.has(id)" @change="toggleButton(id)">
-                <span>{{ MENU_BUTTONS.find((button) => button.id === id).icon }} {{ MENU_BUTTONS.find((button) => button.id === id).label }}</span>
+                <span>{{ MENU_BUTTONS.find((button) => button.id === id).label }}</span>
               </label>
               <span class="menu-move">
                 <button type="button" class="btn btn-outline-dark" :disabled="index === 0"
-                  :aria-label="`${index + 1} ${MENU_BUTTONS.find((button) => button.id === id).label} 위로`" @click="moveButton(id, -1)">{{ index + 1 }} ▲ 위로</button>
+                  :aria-label="`${MENU_BUTTONS.find((button) => button.id === id).label} 위로`" @click="moveButton(id, -1)">위로</button>
                 <button type="button" class="btn btn-outline-dark" :disabled="index === order.length - 1"
-                  :aria-label="`${index + 1} ${MENU_BUTTONS.find((button) => button.id === id).label} 아래로`" @click="moveButton(id, 1)">{{ index + 1 }} ▼ 아래로</button>
+                  :aria-label="`${MENU_BUTTONS.find((button) => button.id === id).label} 아래로`" @click="moveButton(id, 1)">아래로</button>
               </span>
             </li>
           </ol>
@@ -361,8 +360,8 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
 
         <fieldset>
           <legend>폰으로 말하기 사용 <span class="hint">(켜면 메뉴에 QR 버튼이 보여요)</span></legend>
-          <button type="button" class="btn btn-outline-dark toggle" :aria-pressed="form.phone_enabled" aria-label="4 폰으로 말하기 사용" @click="form.phone_enabled = !form.phone_enabled">
-            4 {{ form.phone_enabled ? '● 켜짐' : '○ 꺼짐' }}
+          <button type="button" class="btn btn-outline-dark toggle" :aria-pressed="form.phone_enabled" aria-label="폰으로 말하기 사용" @click="form.phone_enabled = !form.phone_enabled">
+            {{ form.phone_enabled ? '켜짐' : '꺼짐' }}
           </button>
         </fieldset>
       </div>
@@ -372,7 +371,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
         <p v-if="interestLoading" role="status">관심사를 불러오는 중이에요…</p>
         <div v-if="interestError" role="alert">
           <p>{{ interestError }}</p>
-          <button v-if="!interest" type="button" class="btn btn-outline-dark" aria-label="1 관심사 다시 불러오기" @click="loadInterests">1 ↻ 다시 불러오기</button>
+          <button v-if="!interest" type="button" class="btn btn-outline-dark" aria-label="관심사 다시 불러오기" @click="loadInterests">다시 불러오기</button>
         </div>
         <p v-if="interestStatus" role="status">{{ interestStatus }}</p>
         <RouterLink v-if="showInterestInstallLink" to="/install" aria-label="확장 프로그램 설치 안내">설치 안내</RouterLink>
@@ -381,25 +380,25 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
             <legend>관심사를 고르는 방식</legend>
             <label class="interest-mode">
               <input v-model="interest.mode" type="radio" value="manual" name="interest-mode">
-              <span>1 ✋ 직접 고르기 <span class="mode-hint">내가 고른 주제를 그대로 유지해요.</span></span>
+              <span>직접 고르기 <span class="mode-hint">내가 고른 주제를 그대로 유지해요.</span></span>
             </label>
             <label class="interest-mode">
               <input v-model="interest.mode" type="radio" value="auto" name="interest-mode">
-              <span>2 ✨ 자동으로 맞추기 <span class="mode-hint">최근 30일 이용 기록으로 관심사를 맞춰요.</span></span>
+              <span>자동으로 맞추기 <span class="mode-hint">최근 30일 이용 기록으로 관심사를 맞춰요.</span></span>
             </label>
           </fieldset>
           <fieldset :disabled="interestSaving">
             <legend>관심 주제 ({{ interest.topics.length }}/5개)</legend>
-            <p>최대 5개까지 고를 수 있어요. 고른 주제의 ★ 고정을 누르면 자동으로 맞춰도 유지해요.</p>
+            <p>최대 5개까지 고를 수 있어요. 고른 주제의 고정을 누르면 자동으로 맞춰도 유지해요.</p>
             <div class="topic-grid">
-              <div v-for="(choice, index) in interest.choices" :key="choice.value" class="topic-choice">
+              <div v-for="choice in interest.choices" :key="choice.value" class="topic-choice">
                 <button type="button" class="btn btn-outline-dark" :aria-pressed="interest.topics.includes(choice.value)"
-                  :aria-label="`${index + 1} ${choice.label}`" @click="toggleTopic(choice.value)">
-                  {{ index + 1 }} {{ TOPIC_ICONS[choice.value] }} {{ choice.label }}
+                  :aria-label="`${choice.label}`" @click="toggleTopic(choice.value)">
+                  {{ choice.label }}
                 </button>
                 <button type="button" class="btn btn-outline-dark" :disabled="!interest.topics.includes(choice.value)"
-                  :aria-pressed="interest.pinned.includes(choice.value)" :aria-label="`${index + 1} ${choice.label} 고정`" @click="togglePin(choice.value)">
-                  {{ index + 1 }} {{ interest.pinned.includes(choice.value) ? '★ 고정됨' : '☆ 고정' }}
+                  :aria-pressed="interest.pinned.includes(choice.value)" :aria-label="`${choice.label} 고정`" @click="togglePin(choice.value)">
+                  {{ interest.pinned.includes(choice.value) ? '고정됨' : '고정' }}
                 </button>
               </div>
             </div>
@@ -409,9 +408,9 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
           <p v-if="interest.reason">{{ interest.reason }}</p>
           <p class="hint">되돌리기를 누르면 이전 관심사로 저장하고 직접 고르기로 바꿔요.</p>
           <div class="row-controls">
-            <button type="button" class="btn btn-primary" :disabled="interestSaving" aria-label="1 관심사 저장" @click="saveInterestSelection()">1 💾 {{ interestSaving ? '저장하는 중…' : '관심사 저장' }}</button>
+            <button type="button" class="btn btn-primary" :disabled="interestSaving" aria-label="관심사 저장" @click="saveInterestSelection()">{{ interestSaving ? '저장하는 중…' : '관심사 저장' }}</button>
             <button type="button" class="btn btn-outline-dark" :disabled="interestSaving || interestsDirty || (!interest.reason && !interest.previous_topics.length)"
-              aria-label="2 이전 관심사로 되돌리기" @click="saveInterestSelection(true)">2 ↶ 되돌리기</button>
+              aria-label="이전 관심사로 되돌리기" @click="saveInterestSelection(true)">되돌리기</button>
           </div>
         </template>
       </div>
@@ -421,11 +420,11 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
         <fieldset>
           <legend>이용 기록 기간</legend>
           <div class="row-controls">
-            <button v-for="(item, index) in PERIODS" :key="item.value" type="button" class="btn btn-outline-dark"
-              :aria-pressed="period === item.value" :aria-label="`${index + 1} ${item.label} 이용 기록`" @click="period = item.value">
-              {{ index + 1 }} 📅 {{ item.label }}
+            <button v-for="item in PERIODS" :key="item.value" type="button" class="btn btn-outline-dark"
+              :aria-pressed="period === item.value" :aria-label="`${item.label} 이용 기록`" @click="period = item.value">
+              {{ item.label }}
             </button>
-            <button type="button" class="btn btn-outline-dark" :disabled="logsLoading" aria-label="4 이용 기록 새로고침" @click="loadLogs">4 ↻ 새로고침</button>
+            <button type="button" class="btn btn-outline-dark" :disabled="logsLoading" aria-label="이용 기록 새로고침" @click="loadLogs">새로고침</button>
           </div>
         </fieldset>
         <p v-if="logsLoading" role="status">이용 기록을 불러오는 중이에요…</p>
@@ -451,7 +450,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
             <p v-if="!logs.topics.length">주제가 있는 기록은 아직 없어요.</p>
             <ul class="topic-counts">
               <li v-for="item in logs.topics" :key="item.topic">
-                <span>{{ TOPIC_ICONS[item.topic] }} {{ item.label }} {{ item.count }}회</span>
+                <span>{{ item.label }} {{ item.count }}회</span>
                 <div class="count-track" aria-hidden="true"><div :style="{ width: `${item.count / largestTopicCount * 100}%` }"></div></div>
               </li>
             </ul>
@@ -459,7 +458,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
             <ol class="recent-logs">
               <li v-for="item in logs.recent" :key="item.id">
                 <strong>{{ item.action_label }}</strong> · {{ item.domain }}
-                <span v-if="item.was_recommended"> · ★ 추천한 기능</span>
+                <span v-if="item.was_recommended"> · 추천한 기능</span>
                 <time :datetime="item.clicked_at">{{ logDate(item.clicked_at) }}</time>
               </li>
             </ol>
@@ -470,9 +469,9 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
       </div>
 
       <div v-show="tab === 'view' || tab === 'menu'" class="settings-actions">
-        <button type="button" class="btn btn-primary" aria-label="1 저장하기" :disabled="saving" @click="save">1 💾 {{ saving ? '저장하는 중…' : '저장하기' }}</button>
-        <button type="button" class="btn btn-outline-dark" aria-label="2 처음 값으로" @click="resetOpen = true">2 ↺ 처음 값으로</button>
-        <RouterLink class="btn btn-outline-dark" to="/community/new" aria-label="3 내 설정 나누기">3 ✎ 내 설정 나누기</RouterLink>
+        <button type="button" class="btn btn-primary" aria-label="저장하기" :disabled="saving" @click="save">{{ saving ? '저장하는 중…' : '저장하기' }}</button>
+        <button type="button" class="btn btn-outline-dark" aria-label="처음 값으로" @click="resetOpen = true">처음 값으로</button>
+        <RouterLink class="btn btn-outline-dark" to="/community/new" aria-label="내 설정 나누기">내 설정 나누기</RouterLink>
       </div>
       <p v-if="dirty" class="hint" role="status">저장하지 않은 변경이 있어요.</p>
     </template>

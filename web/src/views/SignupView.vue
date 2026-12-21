@@ -65,9 +65,9 @@ async function signup() {
         </div>
         <details class="mb-4" :open="Boolean(errors.email)"><summary>이메일 추가 (선택)</summary><label for="signup-email" class="form-label mt-2">이메일</label><input id="signup-email" v-model="form.email" class="form-control" type="email" autocomplete="email" :aria-invalid="Boolean(errors.email)" aria-describedby="error-email" /><FieldErrors id="error-email" :errors="errors.email" /></details>
         <FieldErrors id="signup-errors" :errors="errors.non_field_errors" />
-        <button class="btn btn-primary w-100" aria-label="1 가입하기">1 ✎ {{ busy ? '가입하는 중…' : '가입하기' }}</button>
+        <button class="btn btn-primary w-100" aria-label="가입하기">{{ busy ? '가입하는 중…' : '가입하기' }}</button>
       </fieldset>
     </form>
-    <div class="account-divider"><p>이미 계정이 있어요</p><RouterLink :to="{ name: 'login', query: { next: route.query.next } }" aria-label="2 로그인">2 → 로그인</RouterLink></div>
+    <div class="account-divider"><p>이미 계정이 있어요</p><RouterLink :to="{ name: 'login', query: { next: route.query.next } }" aria-label="로그인">로그인</RouterLink></div>
   </AccountPage>
 </template>

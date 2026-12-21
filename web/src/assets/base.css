@@ -46,7 +46,7 @@ input[type="range"] { min-width: 80px; min-height: 48px; max-width: 100%; }
 .header-inner, .header-links, .header-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem .8rem; }
 .header-inner { padding-block: .8rem; }
 .header-links { margin-left: auto; }
-.header-actions { margin-left: auto; }
+.header-actions { margin-left: .4rem; }
 .header-links a { color: var(--sm-ink); text-decoration: none; }
 .header-links a:hover { text-decoration: underline; }
 .brand { gap: .5rem; font-weight: 800; color: var(--sm-ink); text-decoration: none; }
@@ -98,6 +98,6 @@ html[data-contrast="high"] .form-select { background-image: none; appearance: au
 html[data-contrast="high"] .list-group-item { color: var(--sm-ink); background: var(--sm-card); border-color: var(--sm-line); }
 html[data-contrast="high"] .form-control, html[data-contrast="high"] .form-select,
 html[data-contrast="high"] .btn:disabled { background-color: #000; color: #fff; border-color: #fff; }
-@media (max-width: 1050px) { .post-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .header-links { margin-left: 0; } }
+@media (max-width: 1050px) { .post-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 650px) { html { scroll-padding-top: 14rem; } .container { padding-inline: .8rem; } .post-grid { grid-template-columns: minmax(0, 1fr); } .account-card { padding: 1.1rem; } h1 { font-size: 1.8rem; } .header-actions { width: 100%; } .app-shell main { padding-block: 1.5rem; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation: none !important; transition: none !important; } }

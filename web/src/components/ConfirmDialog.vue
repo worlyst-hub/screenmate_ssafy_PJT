@@ -31,8 +31,8 @@ onBeforeUnmount(() => previousFocus?.focus())
         <h2 id="confirm-title">{{ title }}</h2>
         <slot />
         <div class="d-flex gap-3 mt-4">
-          <button ref="firstButton" type="button" class="btn btn-outline-dark" aria-label="1 취소" :disabled="busy" @click="emit('cancel')">1 ✕ 취소</button>
-          <button type="button" class="btn btn-primary" aria-label="2 확인" :disabled="busy" @click="emit('confirm')">2 ✓ {{ busy ? '처리 중…' : '확인' }}</button>
+          <button ref="firstButton" type="button" class="btn btn-outline-dark" aria-label="취소" :disabled="busy" @click="emit('cancel')">취소</button>
+          <button type="button" class="btn btn-primary" aria-label="확인" :disabled="busy" @click="emit('confirm')">{{ busy ? '처리 중…' : '확인' }}</button>
         </div>
       </section>
     </div>

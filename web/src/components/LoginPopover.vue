@@ -39,9 +39,9 @@ onBeforeUnmount(() => document.removeEventListener('click', outside))
 
 <template>
   <div ref="root" class="login-anchor" @keydown="onKey">
-    <button ref="trigger" type="button" class="btn btn-primary" aria-label="4 로그인" aria-haspopup="dialog" :aria-expanded="open" aria-controls="login-popover" @click="toggle">4 → 로그인</button>
+    <button ref="trigger" type="button" class="btn btn-primary" aria-label="로그인" aria-haspopup="dialog" :aria-expanded="open" aria-controls="login-popover" @click="toggle">로그인</button>
     <div v-if="open" id="login-popover" ref="panel" class="login-popover card" role="dialog" aria-label="로그인">
-      <button type="button" class="popover-close" aria-label="5 로그인 창 닫기" @click="close">5 ✕ 닫기</button>
+      <button type="button" class="popover-close" aria-label="로그인 창 닫기" @click="close">닫기</button>
       <LoginView embedded @logged-in="close" @ready="panel?.querySelector('input')?.focus()" />
     </div>
   </div>
