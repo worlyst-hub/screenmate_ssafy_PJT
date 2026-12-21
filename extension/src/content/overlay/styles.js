@@ -31,7 +31,8 @@ export const styles = `
   }
   .sm-easy button:hover:not(:disabled) { background: var(--sm-accent-soft); }
   .sm-easy button:disabled { background: #E3E5E8; color: #484848; cursor: default; }
-  .sm-overlay :focus-visible, .sm-menu button:focus-visible { outline: 3px solid #1F2328; outline-offset: 3px; box-shadow: 0 0 0 6px #fff; }
+  .sm-overlay :focus-visible { outline: 3px solid #1F2328; outline-offset: 3px; box-shadow: 0 0 0 6px #fff; }
+  .sm-menu button:focus-visible { outline: 3px solid #FFD43B; outline-offset: 3px; }
   .sm-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .sm-topbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 20px; min-height: 80px; padding: 16px 30px; background: #1F2328; color: #fff; }
   .sm-brand { display: flex; align-items: baseline; flex-wrap: wrap; gap: 16px; min-width: 0; }
@@ -164,8 +165,8 @@ export const styles = `
   .sm-command-status, .sm-confirm { margin: 16px; padding: 16px; background: var(--sm-card); color: var(--sm-ink); border: 2px solid var(--sm-ink); }
   .sm-confirm { position: sticky; top: 0; z-index: 3; }
   .sm-confirm div { display: flex; flex-wrap: wrap; gap: 12px; }
-  .sm-menu { position: absolute; top: 50%; right: 0; transform: translateY(-50%); pointer-events: auto; }
-  .sm-menu button { min-width: 48px; min-height: 48px; border: 2px solid #1F2328; border-radius: 8px 0 0 8px; background: #fff; color: #1F2328; font: 700 20px/1.5 "Malgun Gothic", "Apple SD Gothic Neo", Arial, sans-serif; cursor: pointer; writing-mode: vertical-rl; padding: 12px 8px; }
+  .sm-menu { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
+  .sm-menu button { min-width: 48px; min-height: 48px; border: 0; border-radius: 14px; background: #F2F2F4; color: #1F2328; font: 700 20px/1.5 "Malgun Gothic", "Apple SD Gothic Neo", Arial, sans-serif; cursor: pointer; padding: 12px 8px; }
   .sm-easy[data-size=mid] .sm-shortcuts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .sm-easy[data-size=narrow] .sm-shortcuts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sm-easy[data-size=narrow] .sm-category-grid, .sm-easy[data-size=narrow] .sm-info-grid,
