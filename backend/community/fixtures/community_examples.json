@@ -4,7 +4,7 @@
     "pk": 1001,
     "fields": {
       "username": "helper_kim",
-      "nickname": "김도우미",
+      "nickname": "user1",
       "password": "!",
       "is_active": true,
       "is_staff": false,
@@ -17,7 +17,7 @@
     "pk": 1002,
     "fields": {
       "username": "helper_lee",
-      "nickname": "이웃 이선생",
+      "nickname": "user2",
       "password": "!",
       "is_active": true,
       "is_staff": false,
@@ -30,7 +30,7 @@
     "pk": 1003,
     "fields": {
       "username": "helper_park",
-      "nickname": "박봉사",
+      "nickname": "user3",
       "password": "!",
       "is_active": true,
       "is_staff": false,

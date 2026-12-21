@@ -31,7 +31,7 @@ function isSmallBox(el) {
 }
 
 export function isAdvertisement(el) {
-  const name = `${el.id} ${el.getAttribute('class') ?? ''}`
+  const name = adName(el)
   if (/(?:^|[\s_-])(?:cookie|consent|gdpr)/i.test(name) || isAdMarker(el)) return false
   if (/(?:^|[\s_-])(?:ads?(?:[\s_-]|$)|advert|banner|sponsor)|광고/i.test(name)) return true
 
@@ -45,9 +45,22 @@ export function isAdvertisement(el) {
   return Array.from(el.children).some(isAdMarker) && isSmallBox(el)
 }
 
+// type_ad·has_ad처럼 "광고 칸이 섞여 있다"는 수식어만 붙은 큰 묶음(링크 5개 이상)은
+// 광고 상자가 아니다. 예: 서비스 바로가기 줄 끝에 광고 하나가 붙은 경우
+const adModifier = /(?:^|\s)(?:type|is|has|with)[_-]ads?(?=\s|$)/i
+const actionLinks = 'a[href], button, [role="button"], [role="link"]'
+
+function adName(el) {
+  const name = `${el.id} ${el.getAttribute('class') ?? ''}`
+  if (adModifier.test(name) && el.querySelectorAll(actionLinks).length >= 5) {
+    return name.replace(new RegExp(adModifier.source, 'gi'), ' ')
+  }
+  return name
+}
+
 export function isNoise(el) {
   if (excludedTags.has(el.tagName) || el.id === 'screenmate-root') return true
-  const name = `${el.id} ${el.getAttribute('class') ?? ''}`
+  const name = adName(el)
   return noiseName.test(name)
     || el.matches('.swiper-slide-duplicate, .slick-cloned')
     || isAdMarker(el)

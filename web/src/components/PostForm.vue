@@ -1,8 +1,10 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { categories, targets, getSettings, createPost, updatePost } from '../api/community.js'
+import { categories, targets as targetLabels, getSettings, createPost, updatePost } from '../api/community.js'
 import SettingSummary from './SettingSummary.vue'
 import ConfirmDialog from './ConfirmDialog.vue'
+// 공통 API 이름표는 유지하고 화면에서는 장식 아이콘을 뺀다.
+const targets = Object.fromEntries(Object.entries(targetLabels).map(([key, label]) => [key, label.replace(/^[👓✋🌱🔊🌼]\s*/u, '')]))
 const props = defineProps({ post: { type: Object, default: null } })
 const emit = defineEmits(['saved', 'cancel'])
 const form = ref({ category: props.post?.category ?? 'share', target: props.post?.target ?? 'low_vision', title: props.post?.title ?? '', content: props.post?.content ?? '', refresh_snapshot: false })
@@ -86,8 +88,8 @@ async function save() {
     </div>
     <p v-if="errors.non_field_errors" role="alert">{{ errors.non_field_errors.join(' ') }}</p>
     <div class="post-actions">
-      <button type="submit" class="btn btn-primary" :aria-label="post ? '1 저장하기' : '1 올리기'" :disabled="busy || loadingSettings || (needsCurrent && !settings)">1 ✓ {{ post ? '저장하기' : '올리기' }}</button>
-      <button type="button" class="btn btn-outline-dark" aria-label="2 취소" :disabled="busy" @click="emit('cancel')">2 ✕ 취소</button>
+      <button type="submit" class="btn btn-primary" :aria-label="post ? '저장하기' : '올리기'" :disabled="busy || loadingSettings || (needsCurrent && !settings)">{{ post ? '저장하기' : '올리기' }}</button>
+      <button type="button" class="btn btn-outline-dark" aria-label="취소" :disabled="busy" @click="emit('cancel')">취소</button>
     </div>
     <ConfirmDialog :open="confirming" :busy="busy" :title="post ? '글을 저장할까요?' : '글을 올릴까요?'" @cancel="confirming = false" @confirm="save">
       <p>제목과 내용을 확인해 주세요. 다른 사람도 이 글을 볼 수 있어요.</p>

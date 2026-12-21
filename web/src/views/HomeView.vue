@@ -54,22 +54,22 @@ onMounted(() => { void loadRecent(); void scrollToGuide() })
       </div>
       <p class="muted">이해를 돕기 위한 예시 화면이에요.</p>
       <div class="hero-actions">
-        <RouterLink to="/install" class="btn btn-primary" aria-label="1 설치하기">1 ↓ 설치하기</RouterLink>
-        <a href="#guide" class="btn btn-outline-dark" aria-label="2 사용 안내 보기">2 ⓘ 사용 안내 보기</a>
+        <RouterLink to="/install" class="btn btn-primary" aria-label="설치하기">설치하기</RouterLink>
+        <a href="#guide" class="btn btn-outline-dark" aria-label="사용 안내 보기">사용 안내 보기</a>
       </div>
     </section>
 
     <section class="home-section" aria-labelledby="recent-title">
-      <div class="section-heading"><div><h2 id="recent-title">설정 나눔 커뮤니티</h2><p class="muted">나에게 편했던 설정과 사용 방법을 함께 나눠요.</p></div><RouterLink to="/community" aria-label="3 커뮤니티 보러 가기">3 → 커뮤니티 보러 가기</RouterLink></div>
+      <div class="section-heading"><div><h2 id="recent-title">설정 나눔 커뮤니티</h2><p class="muted">나에게 편했던 설정과 사용 방법을 함께 나눠요.</p></div><RouterLink to="/community" aria-label="커뮤니티 보러 가기">커뮤니티 보러 가기</RouterLink></div>
       <p v-if="loading" role="status">최근 글을 불러오고 있어요…</p>
-      <div v-else-if="error" role="alert"><p>{{ error }}</p><button type="button" aria-label="4 최근 글 다시 불러오기" @click="loadRecent">4 ↻ 다시 불러오기</button></div>
+      <div v-else-if="error" role="alert"><p>{{ error }}</p><button type="button" aria-label="최근 글 다시 불러오기" @click="loadRecent">다시 불러오기</button></div>
       <p v-else-if="!posts.length" class="card p-4">아직 나눈 설정이 없어요. 첫 번째로 나눠 주세요.</p>
       <div v-else class="post-grid">
         <RouterLink v-for="post in posts" :key="post.id" :to="'/community/' + post.id" class="post-card card">
           <SettingSummary :settings="post.setting_snapshot" />
           <span v-if="!post.setting_snapshot" class="setting-chip">{{ post.category_label }}</span>
           <h3>{{ post.title }}</h3><p class="excerpt">{{ post.content.split('\n')[0] }}</p>
-          <p class="post-meta mb-0"><span class="heart">♥ {{ post.like_count }}</span> · 댓글 {{ post.comment_count }} · {{ post.author }}</p>
+          <p class="post-meta mb-0"><span class="heart">좋아요 {{ post.like_count }}</span> · 댓글 {{ post.comment_count }} · {{ post.author }}</p>
         </RouterLink>
       </div>
     </section>
@@ -77,17 +77,17 @@ onMounted(() => { void loadRecent(); void scrollToGuide() })
     <section id="guide" class="home-section" aria-labelledby="guide-title" tabindex="-1">
       <h2 id="guide-title">사용 안내</h2><p class="muted">처음이어도 괜찮아요. 차근차근 함께 시작해요.</p>
       <div class="guide-columns">
-        <article class="card p-4"><h3>↓ 설치 안내</h3><ol class="step-list"><li v-for="(step, index) in installSteps" :key="step"><span class="number-badge">{{ index + 1 }}</span><span>{{ step }}</span></li></ol><RouterLink to="/install" aria-label="5 자세한 설치 안내">5 → 자세한 설치 안내</RouterLink></article>
-        <article class="card p-4"><h3>☝ 사용 방법</h3><ol class="step-list"><li v-for="(step, index) in usageSteps" :key="step"><span class="number-badge">{{ index + 1 }}</span><span>{{ step }}</span></li></ol><h3 class="mt-3">말로 하는 명령 예시</h3><div class="setting-chips"><span v-for="command in commands" :key="command" class="setting-chip">“{{ command }}”</span></div></article>
+        <article class="card p-4"><h3>설치 안내</h3><ol class="step-list"><li v-for="step in installSteps" :key="step"><span>{{ step }}</span></li></ol><RouterLink to="/install" aria-label="자세한 설치 안내">자세한 설치 안내</RouterLink></article>
+        <article class="card p-4"><h3>사용 방법</h3><ol class="step-list"><li v-for="step in usageSteps" :key="step"><span>{{ step }}</span></li></ol><h3 class="mt-3">말로 하는 명령 예시</h3><div class="setting-chips"><span v-for="command in commands" :key="command" class="setting-chip">“{{ command }}”</span></div></article>
       </div>
     </section>
   </div>
 </template>
 
 <style scoped>
-.hero { text-align: center; padding: 1rem 0 2.5rem; }
+.hero { text-align: center; padding: 4rem 1.5rem; border-radius: 40px; background: linear-gradient(135deg, #eef7fc, #f8f2e8); }
 .hero-eyebrow { color: var(--sm-link); font-weight: 700; }
-.hero h1 { font-size: clamp(2rem, 4vw, 3rem); line-height: 1.5; }
+.hero h1 { font-size: clamp(2rem, 4vw, 2.8rem); line-height: 1.3; }
 .hero-highlight { text-decoration: underline; text-decoration-color: var(--sm-yellow); text-decoration-thickness: .18em; text-underline-offset: .04em; text-decoration-skip-ink: none; }
 .hero-description { max-width: 40rem; margin: 1rem auto 2rem; }
 .hero-actions, .section-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; justify-content: center; }
@@ -106,7 +106,8 @@ onMounted(() => { void loadRecent(); void scrollToGuide() })
 .easy-demo > div { display: flex; gap: .5rem; align-items: center; padding: .5rem; border: 1px solid var(--sm-line); border-radius: 10px; font-weight: 700; }
 .easy-demo > div > span:last-child { margin-left: auto; }
 .easy-window { border-color: var(--sm-ink); }
-.home-section { padding: 2.5rem 0; border-top: 1px solid var(--sm-line); }
+.home-section { padding: 4rem 0; }
+@media (max-width: 650px) { .hero { padding-inline: .8rem; } }
 .section-heading { justify-content: space-between; margin-bottom: 1rem; }
 .guide-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
 .step-list { list-style: none; margin: 1rem 0; padding: 0; display: grid; gap: 1rem; }

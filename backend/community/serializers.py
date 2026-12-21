@@ -11,10 +11,15 @@ class AuthorSerializerMixin:
     def get_is_mine(self, obj):
         return self.context["request"].user.pk == obj.user_id
 
+    def get_can_delete(self, obj):
+        user = self.context["request"].user
+        return user.is_authenticated and (self.get_is_mine(obj) or user.is_staff)
+
 
 class PostSerializer(AuthorSerializerMixin, serializers.ModelSerializer):
     author = serializers.SerializerMethodField()
     is_mine = serializers.SerializerMethodField()
+    can_delete = serializers.SerializerMethodField()
     category_label = serializers.CharField(source="get_category_display", read_only=True)
     target_label = serializers.CharField(source="get_target_display", read_only=True)
     like_count = serializers.IntegerField(read_only=True)
@@ -32,7 +37,7 @@ class PostSerializer(AuthorSerializerMixin, serializers.ModelSerializer):
         model = Post
         fields = ["id", "category", "category_label", "target", "target_label", "title",
                   "content", "setting_snapshot", "author", "like_count", "comment_count",
-                  "liked", "is_mine", "created_at", "updated_at", "refresh_snapshot"]
+                  "liked", "is_mine", "can_delete", "created_at", "updated_at", "refresh_snapshot"]
         read_only_fields = ["setting_snapshot", "created_at", "updated_at"]
 
     def snapshot(self):
@@ -58,11 +63,12 @@ class PostSerializer(AuthorSerializerMixin, serializers.ModelSerializer):
 class CommentSerializer(AuthorSerializerMixin, serializers.ModelSerializer):
     author = serializers.SerializerMethodField()
     is_mine = serializers.SerializerMethodField()
+    can_delete = serializers.SerializerMethodField()
     content = serializers.CharField(max_length=1000, error_messages={
         "blank": "댓글을 입력해 주세요.", "required": "댓글을 입력해 주세요.",
     })
 
     class Meta:
         model = Comment
-        fields = ["id", "content", "author", "is_mine", "created_at"]
+        fields = ["id", "content", "author", "is_mine", "can_delete", "created_at"]
         read_only_fields = ["created_at"]

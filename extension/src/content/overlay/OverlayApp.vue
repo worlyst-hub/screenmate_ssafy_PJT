@@ -9,6 +9,7 @@ import WidgetScreen from './WidgetScreen.vue'
 import { buildWidgetView } from '../view/widgetView.js'
 import ConfirmCard from './ConfirmCard.vue'
 import { highContrastTheme } from './styles.js'
+import { recommendationItems } from '../recommend.js'
 
 const props = defineProps({
   model: { type: Object, default: undefined },
@@ -40,6 +41,7 @@ const size = computed(() => width.value / scale.value >= 1000 ? 'wide' : width.v
 const widgetView = computed(() => props.model && props.meta
   ? buildWidgetView(props.model, props.meta, {
     interests: props.interests ?? props.meta.interests ?? null, expanded: expanded.value,
+    recommendations: recommendationItems.value,
   }) : null)
 const view = computed(() => {
   if (!props.model || !props.meta) return null
@@ -60,6 +62,12 @@ const view = computed(() => {
     }) }
   })
   return { ...easy, screen: 'detail', numbers, detail: { ...extra, groups, hiddenCount } }
+})
+const emptyHome = computed(() => {
+  if (!view.value || view.value.screen !== 'home' || widgetView.value || recommendationItems.value.length) return false
+  const home = view.value.home
+  return !home.dialog && !home.summary && !home.search
+    && ![home.info, home.shortcuts, home.cards, home.accounts].some(items => items.length)
 })
 const theme = computed(() => {
   if (props.settings?.high_contrast) return { ...highContrastTheme, '--sm-scale': scale.value }
@@ -174,6 +182,17 @@ const readAction = id => props.runCommand({ action: 'READ', target: id })
     <div class="sm-content">
       <p v-if="model === undefined" role="status">페이지를 읽고 있어요</p>
       <p v-else-if="!view" role="status">이 페이지는 아직 읽지 못했어요</p>
+      <section v-else-if="emptyHome" class="sm-widget sm-empty" aria-labelledby="sm-empty-title">
+        <div role="status">
+          <h2 id="sm-empty-title">이 화면은 쉽게 정리하지 못했어요</h2>
+          <p>이 사이트는 화면을 바꿔 그려서 내용을 읽지 못했어요. 원래 화면에서 이용해 주세요.</p>
+        </div>
+        <button type="button" aria-label="1 원래 화면으로" @click="onClose">
+          <span class="sm-action-no" aria-hidden="true">1</span>
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 12H4m6-6-6 6 6 6" /></svg>
+          원래 화면으로
+        </button>
+      </section>
       <WidgetScreen v-else-if="widgetView && view.screen === 'home'" :view="widgetView" @open="openAction" @command="runCommand" @select="select" @expand="expanded[$event] = true" @others="expanded.others = !expanded.others" />
       <HomeScreen v-else-if="view.screen === 'home'" :home="view.home" @open="openAction" @read="readPage" @command="runCommand" @select="select" @hidden="onClose" />
       <DetailScreen v-else :detail="view.detail" @back="select('home')" @select="select" @open="openAction" @read="readAction" @expand="expanded[$event] = true" />

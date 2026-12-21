@@ -41,3 +41,6 @@ extension/dev/
 .idea/
 .DS_Store
 Thumbs.db
+extension/src/content/collect/fixtures/naver/
+extension/src/content/collect/fixtures/daum/
+extension/src/content/collect/fixtures/gov24/
