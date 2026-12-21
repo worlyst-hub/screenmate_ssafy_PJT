@@ -1,13 +1,15 @@
 from django.urls import path
 
 from .answers import AnswerView
+from .rewrite import RewriteView
 from .neural import NeuralSpeechView
-from .azure_speech import TranscriptionView
+from .transcription import TranscriptionView
 from .search import SearchView
 from .search_query import SearchQueryView
 from .views import SummaryView
 
 urlpatterns = [
+    path("rewrites/", RewriteView.as_view(), name="rewrite"),
     path("answers/", AnswerView.as_view(), name="answer-create"),
     path("summaries/", SummaryView.as_view(), name="summary-create"),
     path("speech/", NeuralSpeechView.as_view(), name="summary-speech"),

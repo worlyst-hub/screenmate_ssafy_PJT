@@ -2,10 +2,10 @@ import re
 import hashlib
 import json
 
-from django.conf import settings
 from django.core.cache import cache
 from rest_framework import serializers
-from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.throttling import UserRateThrottle
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -34,10 +34,6 @@ class PageModelInput(serializers.Serializer):
     content_hash = serializers.CharField(max_length=128, required=False)
 
 
-def summary_permissions():
-    return [AllowAny()] if settings.DEBUG else [IsAuthenticated()]
-
-
 def visible_blocks(blocks):
     safe = []
     for block in blocks:
@@ -51,10 +47,17 @@ def visible_blocks(blocks):
     return safe
 
 
-class SummaryView(APIView):
-    def get_permissions(self):
-        return summary_permissions()
+class AssistThrottle(UserRateThrottle):
+    scope = "assist"
+    rate = "15/min"
 
+
+class AssistView(APIView):
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [AssistThrottle]
+
+
+class SummaryView(AssistView):
     def post(self, request):
         page = PageModelInput(data=request.data)
         page.is_valid(raise_exception=True)

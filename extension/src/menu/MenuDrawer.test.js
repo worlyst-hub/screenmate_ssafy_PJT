@@ -25,7 +25,7 @@ test('T-23 메뉴의 실제 렌더링과 비동기 흐름', async t => {
   let respond
   const globals = {
     window: dom.window, document: dom.window.document,
-    ...Object.fromEntries(['Element', 'HTMLElement', 'SVGElement', 'Node', 'DOMParser'].map(key => [key, dom.window[key]])),
+    ...Object.fromEntries(['Document', 'ShadowRoot', 'Element', 'HTMLElement', 'SVGElement', 'Node', 'DOMParser'].map(key => [key, dom.window[key]])),
     getComputedStyle: dom.window.getComputedStyle.bind(dom.window),
     ResizeObserver: class { observe() {} disconnect() {} },
     requestAnimationFrame: () => 1, cancelAnimationFrame() {},
@@ -41,7 +41,7 @@ test('T-23 메뉴의 실제 렌더링과 비동기 흐름', async t => {
     previous.set(key, Object.getOwnPropertyDescriptor(globalThis, key))
     Object.defineProperty(globalThis, key, { configurable: true, writable: true, value })
   }
-  const { createApp, nextTick } = await import('vue')
+  const { createApp, nextTick, shallowRef } = await import('vue')
   const url = new URL('./MenuDrawer.vue', import.meta.url)
   const { descriptor } = parse(await readFile(url, 'utf8'))
   let code = compileScript(descriptor, { id: 'menu-test', inlineTemplate: true }).content
@@ -68,12 +68,14 @@ test('T-23 메뉴의 실제 렌더링과 비동기 흐름', async t => {
     for (const listener of listeners) listener({ type: MESSAGE_TYPES.SPEECH_TEXT, payload: { transcript: text } }, {}, () => {})
     await flush()
   }
+  const menuSettings = shallowRef()
   async function mount(handler = () => ({ ok: true })) {
     app?.unmount()
     calls.length = 0
     respond = handler
     overlay = false
     app = createApp(MenuDrawer, { ctx: {
+      menuSettings,
       toggleOverlay: () => { overlay = !overlay }, isOverlayOpen: () => overlay,
       getPageModel: () => ({ blocks: [{ text: '화면 글' }] }),
     } })
@@ -123,6 +125,20 @@ test('T-23 메뉴의 실제 렌더링과 비동기 흐름', async t => {
     assert.equal(root.querySelector('.sm-summary'), null)
     assert.ok(!root.textContent.includes('첫 문장'))
     assert.ok(button('2 요약 듣기'))
+  })
+
+  await t.test('통합 메뉴에서 무료 풀이와 AI 답변을 구분하고 화면 명령은 자동 전송하지 않는다', async () => {
+    await mount(() => ({ data: { answer: '쉬운 답변' } }))
+    await click('4 질문하기 펼치기')
+    await click('이 글의 쉬운 말 풀이')
+    assert.ok(root.querySelector('section[aria-label="쉬운 말 풀이"]'))
+    await transcript('글자 크게')
+    assert.ok(root.textContent.includes('화면 명령 실행'))
+    assert.equal(calls.length, 0)
+    await input('글자 크기 설정 방법')
+    await click('AI에게 질문하기')
+    assert.deepEqual(calls.at(-1).payload, { question: '글자 크기 설정 방법' })
+    assert.ok(root.textContent.includes('쉬운 답변'))
   })
 
   await t.test('질문 다듬기 → 검색 → 다시 묻기와 마이크 입력을 처리한다', async () => {
@@ -241,5 +257,19 @@ test('T-23 메뉴의 실제 렌더링과 비동기 흐름', async t => {
       assert.ok(root.textContent.includes(status === 401 ? '로그인해 주세요' : '연결 종료'))
     }
     app.unmount(); app = null
+  })
+  await t.test('웹 설정을 변경하면 메뉴 순서, 위치, 펼침과 QR 표시가 바뀐다', async () => {
+    await mount()
+    await click('ScreenMate 메뉴 닫기')
+    menuSettings.value = { menu_side: 'left', menu_open: true, menu_buttons: ['font','phone','easy'], phone_enabled: false }
+    await flush()
+    assert.equal(root.querySelector('.sm-handle').style.left, '52px')
+    assert.deepEqual([...root.querySelectorAll('.sm-action')].map(el => el.ariaLabel), ['쉬운 화면 글자 크게','1 쉬운 화면 켜기'])
+    menuSettings.value = { ...menuSettings.value, phone_enabled: true }
+    await flush()
+    assert.ok(button('3 휴대폰 연결 QR 열기'))
+    menuSettings.value = null
+    await flush()
+    assert.equal(root.querySelector('.sm-drawer'), null)
   })
 })

@@ -6,9 +6,11 @@ import {
   updateOverlaySettings,
   isOverlayOpen,
 } from './mount.js'
+import { showBadges } from './badges.js'
 import { runCommand } from './executor.js'
 import { collectPage } from './collect/index.js'
 import { observePage } from './collect/observe.js'
+import { shallowRef } from 'vue'
 import { mountMenu } from '../menu/index.js'
 import { MESSAGE_TYPES, createMessage, receiveMessage } from '../shared/messages.js'
 import { validatePageModel } from '../shared/schema.js'
@@ -23,6 +25,7 @@ let previousAddress = ''
 let addressTimer = null
 let interests = null
 let interestsVersion = 0
+const menuSettings = shallowRef(undefined)
 let settings = null
 let settingsVersion = 0
 let overlayControls = null
@@ -41,6 +44,7 @@ storage?.onChanged?.addListener((changes, area) => {
   if (changes.sm_settings) {
     settingsVersion += 1
     settings = changes.sm_settings.newValue ?? null
+    menuSettings.value = settings
     updateOverlaySettings(settings)
   }
   if (changes.sm_interests) {
@@ -55,6 +59,7 @@ const preferencesReady = storage?.local?.get(['sm_interests', 'sm_settings']).th
   if (interestsVersion === initialInterestsVersion) interests = result.sm_interests ?? null
   if (settingsVersion === initialSettingsVersion) {
     settings = result.sm_settings ?? null
+    menuSettings.value = settings
     updateOverlaySettings(settings)
   }
 }).catch(() => {}) ?? Promise.resolve()
@@ -90,7 +95,24 @@ async function refreshOverlay() {
   }
 }
 
+let badges = null
+let badgeVersion = 0
+function clearBadges() {
+  badgeVersion++
+  badges?.close()
+  badges = null
+}
+async function openBadges() {
+  closeOverlay()
+  const version = badgeVersion
+  const { model, meta } = await collectPage()
+  if (version !== badgeVersion) return
+  currentModel = model
+  currentMeta = meta
+  badges = showBadges(createHost().menu.parentElement, model.actions)
+}
 function openOverlay() {
+  clearBadges()
   if (isOverlayOpen()) return
   mountOverlay(undefined, closeOverlay, ctx.runCommand, settings)
   previousSignature = ''
@@ -111,6 +133,7 @@ function openOverlay() {
 }
 
 function closeOverlay() {
+  clearBadges()
   collectionVersion += 1
   stopObserving?.()
   stopObserving = null
@@ -126,15 +149,21 @@ function closeOverlay() {
 }
 
 function toggleOverlay() {
-  if (isOverlayOpen()) closeOverlay()
+  if (isOverlayOpen() || badges) closeOverlay()
+  else if (settings?.default_mode === 'badge') void openBadges().catch(() => {
+    console.warn('[ScreenMate] 화면 번호를 표시하지 못했습니다')
+  })
   else openOverlay()
 }
 
 const ctx = {
+  menuSettings,
+  openBadges,
+  hasBadges: () => Boolean(badges),
   runCommand: command => executeCommand(command),
   openOverlay,
   closeOverlay,
-  resolveNumber: (no, action) => resolveRecommendedNumber(no) ?? overlayControls?.resolveNumber(no, action),
+  resolveNumber: (no, action) => badges ? badges.resolve(no) : resolveRecommendedNumber(no) ?? overlayControls?.resolveNumber(no, action),
   backToHome: () => overlayControls?.backToHome(),
   zoom: direction => overlayControls?.zoom(direction),
   refresh: refreshOverlay,
@@ -151,7 +180,7 @@ ctx.runCommand.connect = controls => {
 
 async function executeCommand(command, confirmed = false, wasRecommended = isRecommendedCommand(command)) {
   const stableCommand = { ...command }
-  if (['SEARCH', 'OPEN'].includes(command?.action) && (!currentModel || !isOverlayOpen())) {
+  if (['SEARCH', 'OPEN'].includes(command?.action) && !badges && (!currentModel || !isOverlayOpen())) {
     try {
       const page = await collectPage()
       currentModel = page.model
@@ -162,6 +191,7 @@ async function executeCommand(command, confirmed = false, wasRecommended = isRec
   }
   if (['OPEN', 'READ'].includes(command?.action) && /^\d+(?:번)?$/.test(command.target?.trim())) {
     const target = await ctx.resolveNumber(Number(command.target.trim().replace(/번$/, '')), command.action)
+    if (badges && !target) return { ok: false, message: '현재 보이는 번호를 확인해 주세요.', command }
     if (typeof target === 'string') stableCommand.target = target
     else if (target?.action === 'SEARCH') {
       Object.assign(stableCommand, target)

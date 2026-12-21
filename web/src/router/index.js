@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
 const routes = [
+  { path: "/words", name: "words", component: () => import("../views/WordsView.vue"), meta: { title: "쉬운 말 풀이", requiresAuth: true } },
   { path: '/', name: 'home', component: () => import('../views/HomeView.vue'), meta: { title: '홈' } },
   { path: '/install', name: 'install', component: () => import('../views/InstallView.vue'), meta: { title: '설치 안내' } },
   { path: '/login', name: 'login', component: () => import('../views/LoginView.vue'), meta: { title: '로그인' } },

@@ -41,3 +41,17 @@
 .sm-menu .sm-phone-content button:hover{background:#383F48}
 @media(max-width:760px){.sm-phone-card{flex-direction:column;gap:24px;padding:24px}.sm-qr{flex-basis:auto;height:auto;aspect-ratio:1}.sm-phone-content h2{font-size:28px}}
 
+.sm-menu button:focus-visible,.sm-menu input:focus-visible,.sm-menu a:focus-visible{outline:3px solid #0857c3;outline-offset:2px;box-shadow:0 0 0 2px white}
+.sm-menu .sm-action{white-space:normal;flex-wrap:wrap}
+.sm-summary-group:empty{display:none}
+.sm-drawer :is(.sm-state,.sm-summary,.sm-refined-label,.sm-search label){font-size:20px}
+.sm-menu .sm-drawer.sm-contrast,
+.sm-menu .sm-drawer.sm-contrast :is(button,input,.sm-summary,.sm-refined){
+  background:#000;color:#fff;border:2px solid #fff
+}
+.sm-menu .sm-drawer.sm-contrast button:is(:hover,[aria-pressed="true"],.sm-primary){
+  background:#ff0;color:#000
+}
+.sm-drawer.sm-contrast a{color:#ff0}
+.sm-drawer.sm-contrast .sm-number{background:#ff0;color:#000}
+.sm-drawer.sm-contrast :focus-visible{outline-color:#ff0}

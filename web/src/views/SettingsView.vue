@@ -1,5 +1,6 @@
 <!-- docs/web-pages.md 4-5 · T-13 -->
 <script setup>
+import PhoneHistory from "../components/PhoneHistory.vue"
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { getSettings, saveSettings } from '../api/community.js'
@@ -15,12 +16,11 @@ const DEFAULTS = Object.freeze({
 })
 // api/community.js의 이름표와 같은 순서·이름 (SKETCH 2-5)
 const MENU_BUTTONS = [
-  { id: 'voice', label: '말하기' },
+  { id: 'voice', label: '질문하기 · 말하기' },
   { id: 'summary', label: '요약 듣기' },
   { id: 'easy', label: '쉬운 화면' },
   { id: 'font', label: '글자 크게' },
   { id: 'phone', label: '폰으로 말하기' },
-  { id: 'disconnect', label: '연결 끊기' },
 ]
 const TABS = [
   { id: 'view', label: '보기·듣기' },
@@ -186,10 +186,20 @@ function moveButton(id, step) {
   ;[next[index], next[target]] = [next[target], next[index]]
   order.value = next
 }
+function togglePhone() {
+  form.value.phone_enabled = !form.value.phone_enabled
+  if (form.value.phone_enabled) shown.value.add('phone')
+}
 function toggleButton(id) {
   const next = new Set(shown.value)
   if (next.has(id)) next.delete(id)
   else next.add(id)
+  if (![...next].some(key => key !== 'phone')) {
+    errors.value.menu_buttons = ['휴대폰 외에 버튼을 하나 이상 선택해 주세요.']
+    return
+  }
+  delete errors.value.menu_buttons
+  if (id === 'phone') form.value.phone_enabled = next.has('phone')
   shown.value = next
 }
 
@@ -277,6 +287,15 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
       <div v-show="tab === 'view'" id="panel-view" role="tabpanel" aria-labelledby="tab-view" class="settings-panel view-layout">
         <div class="setting-rows">
         <fieldset>
+          <legend>단축키 Alt+S로 열 화면</legend>
+          <div class="row-controls">
+            <button v-for="mode in ['easy', 'badge']" :key="mode" type="button" class="btn btn-outline-dark"
+              :aria-pressed="form.default_mode === mode" @click="form.default_mode = mode">
+              {{ mode === 'easy' ? '쉬운 화면' : '원래 화면에 번호 표시' }}
+            </button>
+          </div>
+        </fieldset>
+        <fieldset>
           <legend>글자 크기</legend>
           <div class="row-controls">
             <button type="button" class="btn btn-outline-dark" aria-label="글자 작게" :disabled="form.font_scale <= 1" @click="changeFont(-0.1)">작게</button>
@@ -304,7 +323,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
         </fieldset>
 
         <fieldset>
-          <legend>페이지를 열면 자동으로 읽어 주기</legend>
+          <legend>페이지를 열면 앞부분 자동 읽기 (기기 한국어 음성 필요)</legend>
           <button type="button" class="switch-button" role="switch" :aria-checked="form.auto_read" aria-label="자동 읽기" @click="form.auto_read = !form.auto_read">
             <span class="switch-track" aria-hidden="true"><span /></span><span>{{ form.auto_read ? '켜짐' : '꺼짐' }}</span>
           </button>
@@ -359,8 +378,8 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
         </fieldset>
 
         <fieldset>
-          <legend>폰으로 말하기 사용 <span class="hint">(켜면 메뉴에 QR 버튼이 보여요)</span></legend>
-          <button type="button" class="btn btn-outline-dark toggle" :aria-pressed="form.phone_enabled" aria-label="폰으로 말하기 사용" @click="form.phone_enabled = !form.phone_enabled">
+          <legend>폰으로 말하기 사용 <span class="hint">(폰 버튼을 선택하고 켜면 QR이 보여요. QR 창을 닫으면 연결이 끊겨요)</span></legend>
+          <button type="button" class="btn btn-outline-dark toggle" :aria-pressed="form.phone_enabled" aria-label="폰으로 말하기 사용" @click="togglePhone">
             {{ form.phone_enabled ? '켜짐' : '꺼짐' }}
           </button>
         </fieldset>
@@ -464,8 +483,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
             </ol>
           </template>
         </template>
-        <h2>음성 명령 기록</h2>
-        <p>준비 중이에요.</p>
+        <PhoneHistory v-if="tab === 'logs'" />
       </div>
 
       <div v-show="tab === 'view' || tab === 'menu'" class="settings-actions">

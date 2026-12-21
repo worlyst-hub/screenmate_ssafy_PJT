@@ -62,3 +62,24 @@ class VoiceSessionTests(APITestCase):
         VoiceSession.objects.filter(pk=self.session["id"]).update(expires_at=timezone.now() - timedelta(seconds=1))
         self.client.force_authenticate(None)
         self.assertEqual(self.client.patch(self.pair, {"status": "connected"}).status_code, 410)
+
+    def test_private_phone_history(self):
+        headers = self.claim()
+        sent = self.client.post(self.inbox, {"text": "쉬운 말"}, headers=headers)
+        self.assertEqual(sent.status_code, 201)
+        path = "/api/users/me/phone-history/"
+        self.client.force_authenticate(self.other)
+        self.assertEqual(self.client.get(path).data, [])
+        self.client.delete(path)
+        self.client.force_authenticate(self.owner)
+        self.assertEqual(self.client.get(path).data[0]["text"], "쉬운 말")
+        self.assertEqual(self.client.delete(path).status_code, 204)
+        self.assertEqual(self.client.get(path).data, [])
+
+    def test_tunnel_only_accepts_pair_and_send(self):
+        with self.settings(ROOT_URLCONF="config.phone_urls"):
+            headers = self.claim()
+            self.assertEqual(self.client.post(self.inbox, {"text": "확인"}, headers=headers).status_code, 201)
+            self.assertNotEqual(self.client.get(self.inbox).status_code, 200)
+            for path in ("/admin/", "/api/auth/login/", "/api/answers/", "/api/voice-sessions/"):
+                self.assertEqual(self.client.get(path).status_code, 404)
