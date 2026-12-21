@@ -7,6 +7,8 @@ export function voiceCommand(input) {
   if (/^글(자|씨)(를)?(작게|줄여줘)$/.test(text)) return { action: 'ZOOM', direction: 'out' }
   if (/^(아래로|내려줘)$/.test(text)) return { action: 'SCROLL', direction: 'down' }
   if (/^(위로|올려줘)$/.test(text)) return { action: 'SCROLL', direction: 'up' }
+  if (/^번호(표시|보여줘|켜줘)$/.test(text)) return { action: 'MODE', value: 'badge' }
+  if (/^번호(숨겨줘|꺼줘)$/.test(text)) return { action: 'MODE', value: 'off' }
   if (/^쉬운화면켜(줘)?$/.test(text)) return { action: 'MODE', value: 'easy' }
   if (/^쉬운화면꺼(줘)?$/.test(text)) return { action: 'MODE', value: 'off' }
   if (/^요약(해줘|듣기)?$/.test(text)) return { action: 'SUMMARIZE' }

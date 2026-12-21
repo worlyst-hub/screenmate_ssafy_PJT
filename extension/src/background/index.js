@@ -45,7 +45,10 @@ async function speak(payload) {
   }
   const text = payload?.text
   if (typeof text !== 'string' || !text.trim() || text.length > 1000) return { ok: false }
-  try {
+  const saved = await chrome.storage.local.get('sm_settings').catch(() => ({}))
+  const rate = Math.max(0.5, Math.min(2, Number(saved.sm_settings?.tts_rate) || 1))
+  if (current !== speechRevision) return { cancelled: true }
+  if (!payload.localOnly) try {
     const response = await postAssist('/speech/', { text })
     if (!response.ok || !response.headers.get('Content-Type')?.startsWith('audio/mpeg')) {
       throw new Error('신경망 음성을 받을 수 없어요.')
@@ -55,17 +58,17 @@ async function speak(payload) {
     for (const byte of bytes) binary += String.fromCharCode(byte)
     await ensureOffscreen()
     if (current !== speechRevision) return { cancelled: true }
-    const result = await sendMessage(MESSAGE_TYPES.SPEAK, { offscreen: true, audio: btoa(binary) })
+    const result = await sendMessage(MESSAGE_TYPES.SPEAK, { offscreen: true, audio: btoa(binary), rate })
     if (result?.ok || result?.cancelled) return result
   } catch {
     // 온라인 음성 연결이 끊기면 Chrome 음성으로 이어서 읽는다.
   }
   if (current !== speechRevision) return { cancelled: true }
-  const voice = (await chrome.tts.getVoices()).find(({ lang }) => /^ko(?:[-_]|$)/i.test(lang ?? ''))
+  const voice = (await chrome.tts.getVoices()).find(({ lang, remote }) => (!payload.localOnly || remote === false) && /^ko(?:[-_]|$)/i.test(lang ?? ''))
   if (!voice || current !== speechRevision) return { ok: false }
   return new Promise(resolve => {
     chrome.tts.speak(text, {
-      voiceName: voice.voiceName, lang: 'ko-KR',
+      rate, voiceName: voice.voiceName, lang: 'ko-KR',
       onEvent({ type }) {
         if (['end', 'error', 'interrupted', 'cancelled'].includes(type)) resolve({ ok: type === 'end', fallback: true })
       },

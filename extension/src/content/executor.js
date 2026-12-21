@@ -104,9 +104,10 @@ export async function runCommand(command, ctx = {}) {
         await ctx.zoom?.(command.direction)
         return result(true, command.direction === 'in' ? '글자를 키울게요' : '글자를 줄일게요')
       case 'MODE':
+        if (command.value === 'badge') await ctx.openBadges?.()
         if (command.value === 'easy') await ctx.openOverlay?.()
         if (command.value === 'off') await ctx.closeOverlay?.()
-        return result(true, command.value === 'badge' ? '아직 준비 중이에요' : command.value === 'easy' ? '쉬운 화면을 켤게요' : '쉬운 화면을 끌게요')
+        return result(true, command.value === 'badge' ? '원래 화면에 번호를 표시할게요' : command.value === 'easy' ? '쉬운 화면을 켤게요' : '쉬운 화면을 끌게요')
       case 'HELP':
         await ctx.openOverlay?.()
         return result(true, "번호를 누르거나 '3번'처럼 말하면 그 버튼을 눌러요")

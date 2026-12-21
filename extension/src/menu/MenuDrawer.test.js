@@ -41,7 +41,7 @@ test('T-23 메뉴의 실제 렌더링과 비동기 흐름', async t => {
     previous.set(key, Object.getOwnPropertyDescriptor(globalThis, key))
     Object.defineProperty(globalThis, key, { configurable: true, writable: true, value })
   }
-  const { createApp, nextTick } = await import('vue')
+  const { createApp, nextTick, shallowRef } = await import('vue')
   const url = new URL('./MenuDrawer.vue', import.meta.url)
   const { descriptor } = parse(await readFile(url, 'utf8'))
   let code = compileScript(descriptor, { id: 'menu-test', inlineTemplate: true }).content
@@ -68,12 +68,14 @@ test('T-23 메뉴의 실제 렌더링과 비동기 흐름', async t => {
     for (const listener of listeners) listener({ type: MESSAGE_TYPES.SPEECH_TEXT, payload: { transcript: text } }, {}, () => {})
     await flush()
   }
+  const menuSettings = shallowRef()
   async function mount(handler = () => ({ ok: true })) {
     app?.unmount()
     calls.length = 0
     respond = handler
     overlay = false
     app = createApp(MenuDrawer, { ctx: {
+      menuSettings,
       toggleOverlay: () => { overlay = !overlay }, isOverlayOpen: () => overlay,
       getPageModel: () => ({ blocks: [{ text: '화면 글' }] }),
     } })
@@ -255,5 +257,19 @@ test('T-23 메뉴의 실제 렌더링과 비동기 흐름', async t => {
       assert.ok(root.textContent.includes(status === 401 ? '로그인해 주세요' : '연결 종료'))
     }
     app.unmount(); app = null
+  })
+  await t.test('웹 설정을 변경하면 메뉴 순서, 위치, 펼침과 QR 표시가 바뀐다', async () => {
+    await mount()
+    await click('ScreenMate 메뉴 닫기')
+    menuSettings.value = { menu_side: 'left', menu_open: true, menu_buttons: ['font','phone','easy'], phone_enabled: false }
+    await flush()
+    assert.equal(root.querySelector('.sm-handle').style.left, '52px')
+    assert.deepEqual([...root.querySelectorAll('.sm-action')].map(el => el.ariaLabel), ['쉬운 화면 글자 크게','1 쉬운 화면 켜기'])
+    menuSettings.value = { ...menuSettings.value, phone_enabled: true }
+    await flush()
+    assert.ok(button('3 휴대폰 연결 QR 열기'))
+    menuSettings.value = null
+    await flush()
+    assert.equal(root.querySelector('.sm-drawer'), null)
   })
 })

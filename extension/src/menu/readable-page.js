@@ -1,3 +1,4 @@
+import { contentKey } from '../shared/content-key.js'
 export function collectPage() {
   const selected = window.getSelection()?.toString().trim();
   const main = document.querySelector('#center_col') ??
@@ -34,12 +35,10 @@ export function collectPage() {
     }
   }
   const text = blocks.map(block => block.text).join('\n');
-  let hash = 2166136261;
-  for (const character of text) hash = Math.imul(hash ^ character.codePointAt(0), 16777619);
   return {
     url: location.origin + location.pathname,
     title: document.title.trim().slice(0, 200) || '현재 페이지',
-    content_hash: (hash >>> 0).toString(16),
+    content_hash: contentKey(text),
     captured_at: new Date().toISOString(),
     blocks,
     actions: [],

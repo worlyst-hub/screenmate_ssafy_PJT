@@ -23,3 +23,9 @@ test('제목을 포함한 요약 요청도 PageModel 검사 통과', () => {
   assert.equal(page.blocks[0].level, 1)
   assert.deepEqual(validatePageModel(page).errors, [])
 })
+
+test('원래 화면 번호 모드를 명시적으로 켜고 끈다', () => {
+  assert.deepEqual(voiceCommand('번호 보여 줘'), { action: 'MODE', value: 'badge' })
+  assert.deepEqual(voiceCommand('번호 꺼 줘'), { action: 'MODE', value: 'off' })
+  assert.equal(voiceCommand('번호가 뭐야?'), null)
+})

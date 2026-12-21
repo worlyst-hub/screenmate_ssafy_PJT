@@ -44,13 +44,14 @@ async function restorePosition() {
   try {
     const result = await globalThis.chrome?.storage?.local?.get(POSITION_KEY)
     const saved = result?.[POSITION_KEY]
-    if (disposed || interacted || !saved || ![saved.x, saved.y].every(value => Number.isFinite(value) && value >= 0 && value <= 1)) return
+    if (disposed || interacted || !saved || saved.side !== preferences.value?.menu_side || ![saved.x, saved.y].every(value => Number.isFinite(value) && value >= 0 && value <= 1)) return
     moveCircle(saved.x * viewport.value.width, saved.y * viewport.value.height)
   } catch { /* 저장소를 읽지 못하면 처음 위치를 유지한다. */ }
 }
 
 function savePosition() {
   const saved = {
+    side: preferences.value?.menu_side,
     x: circle.value.x / Math.max(1, viewport.value.width),
     y: circle.value.y / Math.max(1, viewport.value.height),
   }
@@ -178,7 +179,6 @@ watch(drawer, element => {
 }, { flush: 'post' })
 
 onMounted(() => {
-  void restorePosition()
   window.addEventListener('resize', resizeViewport)
   window.addEventListener('keydown', closeWithEscape, true)
 })
@@ -214,7 +214,8 @@ async function runLocal() {
   const command = voiceCommand(query.value)
   if (!command) return
   if (command.action === 'SUMMARIZE') return read()
-  if (['ZOOM', 'OPEN'].includes(command.action) && !ctx.isOverlayOpen()) {
+  if (command.action === 'ZOOM' && !ctx.isOverlayOpen()) ctx.openOverlay()
+  if (command.action === 'OPEN' && !ctx.isOverlayOpen() && !ctx.hasBadges?.()) {
     searchStatus.value = '먼저 쉬운 화면을 열고 버튼 번호를 확인해 주세요.'
     return
   }
@@ -254,6 +255,7 @@ const busy = ref(false)
 const status = ref('')
 const summary = ref(null)
 const overlayOpen = ref(false)
+const numbered = ref(false)
 const questionOpened = ref(false)
 const queryInput = ref(null)
 const query = ref('')
@@ -268,11 +270,13 @@ let searchRevision = 0
 let overlayTimer
 
 function syncOverlay() {
+  numbered.value = Boolean(ctx.hasBadges?.())
   overlayOpen.value = Boolean(ctx.isOverlayOpen())
 }
 
 function toggleOverlay() {
-  ctx.toggleOverlay()
+  if (ctx.openOverlay && !ctx.isOverlayOpen()) ctx.openOverlay()
+  else ctx.toggleOverlay()
   syncOverlay()
 }
 
@@ -523,6 +527,67 @@ async function read() {
     if (current === revision) busy.value = false
   }
 }
+const preferences = computed(() => ctx.menuSettings?.value)
+const actions = computed(() => {
+  const settings = preferences.value
+  const defaults = ['easy', 'summary', 'phone', 'voice']
+  const chosen = settings?.menu_buttons
+  const ids = Array.isArray(chosen) && chosen.length ? chosen : defaults
+  const visible = [...new Set(ids)].filter(id =>
+    (defaults.includes(id) || id === 'font') && (id !== 'phone' || settings?.phone_enabled !== false))
+  return visible.length ? visible : ['easy']
+})
+watch(() => preferences.value?.menu_side, side => {
+  if (!interacted || side) moveCircle(side === 'left' ? 52 : viewport.value.width - 52, circle.value.y)
+  if (side) void restorePosition()
+}, { immediate: true })
+watch(() => preferences.value?.menu_open, value => {
+  opened.value = value === true
+}, { immediate: true })
+watch(actions, ids => {
+  if (!ids.includes('phone') && phoneOpened.value) closePhonePairing()
+  if (!ids.includes('voice')) questionOpened.value = false
+  if (busy.value && (!preferences.value || (!ids.includes('summary') && !preferences.value.auto_read))) stop()
+})
+async function toggleNumbers() {
+  try {
+    if (ctx.hasBadges()) ctx.closeOverlay()
+    else await ctx.openBadges()
+    syncOverlay()
+  } catch {
+    status.value = '화면 번호를 표시하지 못했어요.'
+  }
+}
+async function enlarge() {
+  if (!ctx.isOverlayOpen()) ctx.openOverlay()
+  await nextTick()
+  ctx.zoom('in')
+  syncOverlay()
+}
+
+// Only read a foreground page once. Never send automatic readings to a network TTS service.
+let initialized = false
+async function readIntro() {
+  if (disposed || document.visibilityState !== 'visible' || !preferences.value?.auto_read) return
+  const text = collectPage().blocks.map(block => block.text).join(' ').slice(0, 950)
+  if (!text || busy.value) return
+  const current = ++revision
+  busy.value = true
+  status.value = '페이지 앞부분을 읽고 있어요.'
+  const result = await sendMessage(MESSAGE_TYPES.SPEAK, { text, localOnly: true }).catch(() => null)
+  if (current !== revision) return
+  busy.value = false
+  status.value = result?.ok || result?.cancelled ? '' : '기기에 한국어 음성이 있는지 확인해 주세요.'
+}
+watch(preferences, settings => {
+  if (initialized || settings === undefined) return
+  initialized = true
+  if (!settings?.menu_side) void restorePosition()
+  if (!settings?.auto_read || document.visibilityState !== 'visible') return
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', readIntro, { once: true })
+  else void readIntro()
+}, { immediate: true })
+onUnmounted(() => document.removeEventListener('DOMContentLoaded', readIntro))
 </script>
 
 <template>
@@ -532,27 +597,47 @@ async function read() {
     @pointerdown.stop="startPointer" @pointermove.stop="movePointer" @pointerup.stop="endPointer"
     @pointercancel="cancelPointer" @lostpointercapture="cancelPointer"
     @keydown="moveWithKeyboard" @click.stop="toggleMenu">
-    <span v-if="opened">닫기</span>
+    <span v-if="busy && !opened">읽는 중</span>
+    <span v-else-if="opened">닫기</span>
     <span v-else>Screen<br>Mate</span>
   </button>
-  <section v-if="opened" id="sm-drawer" ref="drawer" class="sm-drawer" :style="drawerStyle" aria-label="ScreenMate 메뉴">
+  <section v-if="opened" id="sm-drawer" ref="drawer" class="sm-drawer" :class="{ 'sm-contrast': preferences?.high_contrast }" :style="drawerStyle" aria-label="ScreenMate 메뉴">
     <div ref="drawerContent" class="sm-drawer-content">
       <h2>ScreenMate</h2>
       <div class="sm-controls">
-        <button type="button" class="sm-action" :aria-pressed="overlayOpen"
-          :aria-label="overlayOpen ? '1 쉬운 화면 끄고 원래 화면으로' : '1 쉬운 화면 켜기'" @click="toggleOverlay">
-          <span class="sm-number" aria-hidden="true">1</span>
-          <svg class="sm-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v13H3zM8 21h8M12 17v4" /></svg>
-          <span>{{ overlayOpen ? '원래 화면' : '쉬운 화면' }}</span>
-          <span v-if="overlayOpen" class="sm-state">켜짐</span>
-        </button>
-        <button type="button" class="sm-action" :aria-pressed="busy"
-          :aria-label="busy ? '2 요약 멈추기' : '2 요약 듣기'" @click="busy ? stop() : read()">
-          <span class="sm-number" aria-hidden="true">2</span>
-          <svg class="sm-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m11 4-6 5H2v6h3l6 5zM15 8q4 4 0 8M18 4q8 8 0 16" /></svg>
-          <span>{{ busy ? '요약 멈추기' : '요약 듣기' }}</span>
-          <span v-if="busy" class="sm-state">읽는 중</span>
-        </button>
+        <template v-for="id in actions" :key="id">
+          <button v-if="id === 'easy'" type="button" class="sm-action" :aria-pressed="overlayOpen"
+            :aria-label="overlayOpen ? '1 쉬운 화면 끄고 원래 화면으로' : '1 쉬운 화면 켜기'" @click="toggleOverlay">
+            <span class="sm-number" aria-hidden="true">1</span>
+            <svg class="sm-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v13H3zM8 21h8M12 17v4" /></svg>
+            <span>{{ overlayOpen ? '원래 화면' : '쉬운 화면' }}</span>
+            <span v-if="overlayOpen" class="sm-state">켜짐</span>
+          </button>
+          <button v-if="id === 'summary'" type="button" class="sm-action" :aria-pressed="busy"
+            :aria-label="busy ? '2 요약 멈추기' : '2 요약 듣기'" @click="busy ? stop() : read()">
+            <span class="sm-number" aria-hidden="true">2</span>
+            <svg class="sm-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m11 4-6 5H2v6h3l6 5zM15 8q4 4 0 8M18 4q8 8 0 16" /></svg>
+            <span>{{ busy ? '요약 멈추기' : '요약 듣기' }}</span>
+            <span v-if="busy" class="sm-state">읽는 중</span>
+          </button>
+          <button v-if="id === 'phone'" type="button" class="sm-action" :aria-pressed="phoneOpened" aria-label="3 휴대폰 연결 QR 열기" @click="openPhonePairing">
+            <span class="sm-number" aria-hidden="true">3</span>
+            <svg class="sm-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2" /><path d="M10 18h4" /></svg>
+            <span>휴대폰 연결</span>
+          </button>
+          <button v-if="id === 'voice'" type="button" class="sm-action" :aria-pressed="questionOpened" :aria-expanded="questionOpened"
+            aria-controls="sm-question" :aria-label="questionOpened ? '4 질문하기 접기' : '4 질문하기 펼치기'" @click="questionOpened = !questionOpened">
+            <span class="sm-number" aria-hidden="true">4</span>
+            <svg class="sm-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h18v14H9l-6 4zM8 8h8M8 12h5" /></svg>
+            <span>질문하기</span><span v-if="questionOpened" class="sm-state">접기</span>
+          </button>
+          <button v-if="id === 'font'" type="button" class="sm-action" aria-label="쉬운 화면 글자 크게" @click="enlarge">
+            <span class="sm-number" aria-hidden="true">가+</span>글자 크게
+          </button>
+        </template>
+        <button v-if="ctx.openBadges && actions.includes('easy')" type="button" :aria-pressed="numbered"
+          @click="toggleNumbers">{{ numbered ? '번호 숨기기' : '원래 화면에 번호 표시' }}</button>
+        <button v-if="busy && !actions.includes('summary')" type="button" @click="stop">읽기 멈추기</button>
         <div class="sm-summary-group">
           <div v-if="status || summary" class="sm-summary" role="status">
             <p v-if="status">{{ status }}</p>
@@ -562,17 +647,6 @@ async function read() {
             </section>
           </div>
         </div>
-        <button type="button" class="sm-action" :aria-pressed="phoneOpened" aria-label="3 휴대폰 연결 QR 열기" @click="openPhonePairing">
-          <span class="sm-number" aria-hidden="true">3</span>
-          <svg class="sm-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2" /><path d="M10 18h4" /></svg>
-          <span>휴대폰 연결</span>
-        </button>
-        <button type="button" class="sm-action" :aria-pressed="questionOpened" :aria-expanded="questionOpened"
-          aria-controls="sm-question" :aria-label="questionOpened ? '4 질문하기 접기' : '4 질문하기 펼치기'" @click="questionOpened = !questionOpened">
-          <span class="sm-number" aria-hidden="true">4</span>
-          <svg class="sm-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h18v14H9l-6 4zM8 8h8M8 12h5" /></svg>
-          <span>질문하기</span><span v-if="questionOpened" class="sm-state">접기</span>
-        </button>
         <section v-if="questionOpened" id="sm-question" aria-label="질문을 검색어로 다듬기">
           <button type="button" aria-label="이 글의 쉬운 말 풀이" @click="explainPage">📖 이 글의 쉬운 말 풀이</button>
           <section v-if="terms" aria-label="쉬운 말 풀이">
@@ -657,7 +731,7 @@ async function read() {
         <button ref="phoneCloseButton" type="button" aria-label="3-2 휴대폰 연결 닫기" @click="closePhonePairing()">
           <span aria-hidden="true">3-2</span>
           <svg class="sm-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
-          닫기
+          연결 끊고 닫기
         </button>
       </div>
     </div>

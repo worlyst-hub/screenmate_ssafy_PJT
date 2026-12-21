@@ -1,3 +1,4 @@
+import { contentKey } from '../../shared/content-key.js'
 import { validatePageModel } from '../../shared/schema.js'
 import { findMainRoot } from './root.js'
 import { isVisible as defaultIsVisible } from './visible.js'
@@ -548,8 +549,12 @@ export async function collectPage({
   }
 
   const content = [model.title, ...model.blocks.map(blockText)].join('\n')
-  const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(content))
-  model.content_hash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
+  if (globalThis.crypto?.subtle) {
+    const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(content))
+    model.content_hash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
+  } else {
+    model.content_hash = contentKey(content)
+  }
   if (!validatePageModel(model).ok) throw new Error('페이지 수집 결과 형식이 올바르지 않습니다')
   const sectionContainer = group => {
     for (let box = group.box; box && box !== doc.body; box = box.parentElement) {
