@@ -49,7 +49,7 @@ onBeforeUnmount(() => document.removeEventListener('click', outside))
 
 <style scoped>
 .login-anchor { position: relative; }
-.login-popover { position: absolute; top: calc(100% + .6rem); right: 0; width: min(440px, calc(100vw - 2rem)); padding: 1.2rem; box-shadow: 0 16px 48px #1f232829; max-height: 80vh; overflow-y: auto; }
+.login-popover { position: absolute; top: calc(100% + .6rem); right: 0; width: min(440px, calc(100vw - 2rem)); padding: 1.2rem; max-height: min(80vh, calc(100dvh - 7rem)); overflow-y: auto; }
 .popover-close { align-self: flex-end; margin-bottom: .5rem; }
-@media (max-width: 650px) { .login-anchor { position: static; } .login-popover { top: calc(100% + .3rem); right: .8rem; } }
+@media (max-width: 650px) { .login-anchor { position: static; } .login-popover { top: calc(100% + .3rem); right: .8rem; max-height: calc(100dvh - 14rem); } }
 </style>

@@ -204,7 +204,6 @@ async function save() {
     const { data } = await saveSettings(payload())
     fill(data)
     saved.value = payload()
-    ui.setFontScale(data.font_scale)
     ui.setHighContrast(data.high_contrast)
     const result = await notifySettingsUpdated()
     showInstallLink.value = !result.ok
@@ -492,7 +491,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
 .settings-tabs { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
 .settings-tabs button { border-radius: 999px; }
 .settings-tabs [aria-selected="true"] { box-shadow: inset 0 -4px var(--sm-yellow); }
-.settings-panel fieldset { border: 1px solid var(--sm-line); background: var(--sm-card); border-radius: .75rem; padding: 1rem 1.2rem; margin-bottom: 1rem; }
+.settings-panel fieldset { border: 1px solid var(--sm-line); background: var(--sm-card); border-radius: 24px; padding: 1rem 1.2rem; margin-bottom: 1rem; }
 .settings-panel legend { float: none; width: auto; font-size: 1.1rem; font-weight: 700; padding-inline: .3rem; margin: 0; }
 .row-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
 .scale-value { font-size: 1.4rem; font-weight: 700; min-width: 4.5rem; text-align: center; }
@@ -548,7 +547,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
 .stat-card small { font-size: 1rem; margin-left: .2rem; }
 .count-track { border-radius: 999px; overflow: hidden; }
 .recent-logs { list-style: none; padding: 0; }
-.recent-logs li { padding: 1rem; border: 1px solid var(--sm-line); border-radius: 14px; background: var(--sm-card); }
+.recent-logs li { padding: 1rem; border: 1px solid var(--sm-line); border-radius: 24px; background: var(--sm-card); }
 .recent-logs time { color: var(--sm-muted); }
 @media (max-width: 1100px) { .view-layout { grid-template-columns: minmax(0, 1fr); } .settings-preview { max-width: 620px; width: 100%; } }
 @media (max-width: 650px) { .stats-grid { grid-template-columns: minmax(0, 1fr); } }

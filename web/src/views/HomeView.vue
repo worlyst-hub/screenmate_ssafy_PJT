@@ -85,9 +85,9 @@ onMounted(() => { void loadRecent(); void scrollToGuide() })
 </template>
 
 <style scoped>
-.hero { text-align: center; padding: 1rem 0 2.5rem; }
+.hero { text-align: center; padding: 4rem 1.5rem; border-radius: 40px; background: linear-gradient(135deg, #eef7fc, #f8f2e8); }
 .hero-eyebrow { color: var(--sm-link); font-weight: 700; }
-.hero h1 { font-size: clamp(2rem, 4vw, 3rem); line-height: 1.5; }
+.hero h1 { font-size: clamp(2rem, 4vw, 2.8rem); line-height: 1.3; }
 .hero-highlight { text-decoration: underline; text-decoration-color: var(--sm-yellow); text-decoration-thickness: .18em; text-underline-offset: .04em; text-decoration-skip-ink: none; }
 .hero-description { max-width: 40rem; margin: 1rem auto 2rem; }
 .hero-actions, .section-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; justify-content: center; }
@@ -106,10 +106,11 @@ onMounted(() => { void loadRecent(); void scrollToGuide() })
 .easy-demo > div { display: flex; gap: .5rem; align-items: center; padding: .5rem; border: 1px solid var(--sm-line); border-radius: 10px; font-weight: 700; }
 .easy-demo > div > span:last-child { margin-left: auto; }
 .easy-window { border-color: var(--sm-ink); }
-.home-section { padding: 2.5rem 0; border-top: 1px solid var(--sm-line); }
+.home-section { padding: 4rem 0; }
 .section-heading { justify-content: space-between; margin-bottom: 1rem; }
 .guide-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
 .step-list { list-style: none; margin: 1rem 0; padding: 0; display: grid; gap: 1rem; }
 .step-list li { display: flex; align-items: flex-start; gap: .7rem; }
 @media (max-width: 760px) { .comparison, .guide-columns { grid-template-columns: minmax(0, 1fr); } .comparison-arrow { justify-self: center; transform: rotate(90deg); } }
+@media (max-width: 650px) { .hero { padding-inline: .8rem; } }
 </style>

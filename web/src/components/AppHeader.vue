@@ -1,12 +1,10 @@
 <script setup>
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth.js'
-import { useUiStore } from '../stores/ui.js'
 import LoginPopover from './LoginPopover.vue'
 
 const router = useRouter()
 const auth = useAuthStore()
-const ui = useUiStore()
 
 async function logout() {
   try {
@@ -33,10 +31,6 @@ async function logout() {
           <button type="button" aria-label="5 로그아웃" @click="logout">5 ↪ 로그아웃</button>
         </template>
         <LoginPopover v-else />
-        <div class="font-actions">
-          <button type="button" aria-label="6 글자 작게" :disabled="ui.fontScale <= 1" @click="ui.setFontScale(ui.fontScale - 0.1)">6 가−</button>
-          <button type="button" aria-label="7 글자 크게" :disabled="ui.fontScale >= 2" @click="ui.setFontScale(ui.fontScale + 0.1)">7 가+</button>
-        </div>
       </div>
     </div>
   </header>
