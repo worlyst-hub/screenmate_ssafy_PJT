@@ -1,4 +1,6 @@
 <script setup>
+import { reactive } from 'vue'
+const failed = reactive(new Set())
 defineProps({ actions: { type: Array, required: true } })
 defineEmits(['open', 'read'])
 </script>
@@ -13,7 +15,8 @@ defineEmits(['open', 'read'])
         @click="$emit('open', action.id)"
       >
         <span class="sm-action-no" aria-hidden="true">{{ action.no }}</span>
-        <span class="sm-action-label">{{ action.label }}</span>
+        <span v-if="action.image" class="sm-widget-photo" aria-hidden="true"><img v-if="!failed.has(action.image)" :src="action.image" alt="" loading="lazy" referrerpolicy="no-referrer" @error="failed.add(action.image)"></span>
+        <span class="sm-action-label">{{ action.label }}<span v-if="action.source" class="sm-widget-source"> · {{ action.source }}</span></span>
       </button>
       <button
         type="button"
