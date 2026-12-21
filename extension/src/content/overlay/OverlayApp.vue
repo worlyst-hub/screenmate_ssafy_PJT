@@ -41,6 +41,7 @@ const size = computed(() => width.value / scale.value >= 1000 ? 'wide' : width.v
 const widgetView = computed(() => props.model && props.meta
   ? buildWidgetView(props.model, props.meta, {
     interests: props.interests ?? props.meta.interests ?? null, expanded: expanded.value,
+    recommendations: recommendationItems.value,
   }) : null)
 const view = computed(() => {
   if (!props.model || !props.meta) return null

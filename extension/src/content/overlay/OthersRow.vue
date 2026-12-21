@@ -7,7 +7,7 @@ defineEmits(['toggle', 'select'])
 </script>
 <template>
   <section class="sm-widget sm-others">
-    <button type="button" :aria-label="`${others.no}번 다른 것도 보기`" :aria-expanded="others.expanded" @click="$emit('toggle')"><span class="sm-action-no" aria-hidden="true">{{ others.no }}</span> 다른 것도 보기 {{ others.expanded ? '▲' : '▼' }}</button>
+    <button type="button" :aria-label="`${others.no}번 ${others.label || '더 보기'}`" :aria-expanded="others.expanded" @click="$emit('toggle')"><span class="sm-action-no" aria-hidden="true">{{ others.no }}</span> {{ others.label || '더 보기' }} {{ others.expanded ? '▲' : '▼' }}</button>
     <p class="sm-others-labels">{{ others.labels.join(' · ') }}</p>
     <div v-if="others.expanded" class="sm-category-grid">
       <CategoryCard v-for="card in others.cards" :key="card.key" :card="card" @select="$emit('select', $event)" />

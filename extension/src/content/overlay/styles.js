@@ -203,4 +203,32 @@ export const styles = `
   .sm-high-contrast a { color: #ffff00; }
   .sm-easy.sm-high-contrast button:hover:not(:disabled), .sm-easy.sm-high-contrast button:disabled { background: #000; color: #fff; border-color: #fff; }
   .sm-high-contrast :focus-visible, .sm-high-contrast button:focus-visible { outline: 3px solid #ffff00; outline-offset: 3px; box-shadow: 0 0 0 6px #000; }
+  /* T-26 포털 첫 화면: 흰 카드, 둥근 모서리, 노랑은 번호 배지에만 */
+  .sm-easy:not(.sm-high-contrast):has(.sm-portal) { --sm-page: #F5F5F7; }
+  .sm-portal { display: grid; gap: 24px; }
+  .sm-portal .sm-widget { border: 0; border-radius: 24px; padding: 24px 28px; box-shadow: 0 1px 2px #1F23280F, 0 8px 24px #1F23280A; }
+  .sm-portal h2 { font-size: 1.2em; margin: 0 0 16px; }
+  .sm-portal .sm-page-search { border: 0; border-radius: 24px; padding: 10px 10px 10px 20px; box-shadow: 0 1px 2px #1F23280F, 0 8px 24px #1F23280A; }
+  .sm-easy .sm-portal .sm-page-search .sm-action { background: #1F2328; color: #fff; border-color: #1F2328; border-radius: 16px; }
+  .sm-services h2 { font-size: max(calc(20px * var(--sm-scale)), .9em); color: var(--sm-muted); margin: 0 0 12px; }
+  .sm-service-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+  .sm-easy .sm-service {
+    display: flex; flex-direction: column; justify-content: space-between; gap: 16px; min-height: 120px; padding: 18px 20px;
+    text-align: left; border: 0; border-radius: 24px; background: var(--sm-card); box-shadow: 0 1px 2px #1F23280F, 0 8px 24px #1F23280A;
+  }
+  .sm-easy .sm-service:hover:not(:disabled) { background: var(--sm-card); box-shadow: 0 0 0 2px #1F2328; }
+  .sm-service-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+  .sm-service-name { font-size: 1.3em; line-height: 1.3; }
+  .sm-service-reason { font-size: max(calc(20px * var(--sm-scale)), .8em); font-weight: 400; color: var(--sm-muted); }
+  .sm-easy .sm-service-recommended { box-shadow: 0 0 0 2px #1F2328; }
+  .sm-easy[data-size=mid] .sm-service-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sm-easy[data-size=narrow] .sm-service-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .sm-easy[data-size=narrow] .sm-service { min-height: 104px; padding: 14px; }
+  .sm-account-note { margin: 0; }
+  .sm-portal .sm-others { padding: 4px 0; }
+  .sm-easy .sm-portal .sm-others > button { min-height: 64px; padding: 12px 24px; border-radius: 20px; background: #1F2328; color: #fff; }
+  .sm-easy .sm-portal .sm-others > button:hover:not(:disabled) { background: #383F48; }
+  .sm-high-contrast .sm-portal .sm-widget, .sm-easy.sm-high-contrast .sm-service, .sm-high-contrast .sm-portal .sm-page-search { border: 3px solid #fff; box-shadow: none; }
+  .sm-easy.sm-high-contrast .sm-service-recommended { border-color: #ffff00; }
+  .sm-easy.sm-high-contrast .sm-portal .sm-others > button, .sm-easy.sm-high-contrast .sm-portal .sm-page-search .sm-action { background: #000; color: #ffff00; border: 3px solid #ffff00; }
 `
