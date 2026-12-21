@@ -102,9 +102,12 @@ class CommunityTests(APITestCase):
         self.assertEqual(response.status_code, 201)
         comment_url = f"{url}{response.data['id']}/"
         self.login(self.other)
+        self.assertEqual(self.client.patch(comment_url, {"content": "다른 사람"}).status_code, 403)
         self.assertEqual(self.client.delete(comment_url).status_code, 403)
         self.assertFalse(self.client.get(url).data[0]["is_mine"])
         self.login()
+        self.assertEqual(self.client.patch(comment_url, {"content": " "}).status_code, 400)
+        self.assertEqual(self.client.patch(comment_url, {"content": "고맙습니다"}).data["content"], "고맙습니다")
         self.assertEqual(self.client.delete(comment_url).status_code, 204)
 
     def test_staff_can_delete_others_posts(self):

@@ -12,7 +12,7 @@ import { collectPage } from './collect/index.js'
 import { observePage } from './collect/observe.js'
 import { shallowRef } from 'vue'
 import { mountMenu } from '../menu/index.js'
-import { MESSAGE_TYPES, createMessage, receiveMessage } from '../shared/messages.js'
+import { MESSAGE_TYPES, createMessage, receiveMessage, sendMessage } from '../shared/messages.js'
 import { validatePageModel } from '../shared/schema.js'
 import { collectionSignature } from './view/easyView.js'
 import { getLabel } from './collect/label.js'
@@ -203,9 +203,19 @@ async function executeCommand(command, confirmed = false, wasRecommended = isRec
       return result
     }
   }
+  if (stableCommand.action === 'SEARCH' && !stableCommand.input) {
+    const input = currentModel?.inputs.find(item =>
+      item.kind === 'search' && !item.sensitive && item.id === currentMeta?.searchInputId)
+    if (!input) return { ok: false, message: '이 페이지에서 검색창을 찾지 못했어요. 네이버 검색을 이용해 주세요.', command }
+    stableCommand.input = input.id
+  }
   // 클릭이 페이지를 이동시키거나 DOM을 바꾸기 전에 기록에 필요한 정보만 보관한다.
   const log = actionLogPayload(stableCommand, currentModel, currentMeta, document, location, wasRecommended)
   const result = await runCommand(stableCommand, { ...ctx, confirmed })
+  if (result.ok && stableCommand.action === 'SEARCH') {
+    if (!isOverlayOpen()) openOverlay()
+    else void refreshOverlay()
+  }
   recommendations.log(log, result)
   if (result.needsConfirm) {
     const id = stableCommand.target ?? stableCommand.input
@@ -237,6 +247,19 @@ async function executeCommand(command, confirmed = false, wasRecommended = isRec
 }
 const { menu } = createHost()
 mountMenu(menu, ctx)
+
+// Only the current tab may restore its own easy view after a full navigation.
+window.addEventListener('pagehide', () => {
+  if (isOverlayOpen()) {
+    void sendMessage(MESSAGE_TYPES.SET_MODE, { remember: true }).catch(() => {})
+  }
+})
+void sendMessage(MESSAGE_TYPES.SET_MODE, { restore: true }).then(async result => {
+  if (result?.restore) {
+    await preferencesReady
+    if (!badges && !isOverlayOpen()) openOverlay()
+  }
+}).catch(() => {})
 
 receiveMessage((message, _sender, sendResponse) => {
   if (message.type === MESSAGE_TYPES.OVERLAY_TOGGLE) toggleOverlay()

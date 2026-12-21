@@ -1,5 +1,6 @@
 <!-- docs/web-pages.md 4-5 · T-13 -->
 <script setup>
+import CommandHistory from "../components/CommandHistory.vue"
 import PhoneHistory from "../components/PhoneHistory.vue"
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
@@ -484,6 +485,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
           </template>
         </template>
         <PhoneHistory v-if="tab === 'logs'" />
+        <CommandHistory v-if="tab === 'logs'" />
       </div>
 
       <div v-show="tab === 'view' || tab === 'menu'" class="settings-actions">

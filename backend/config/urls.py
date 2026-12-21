@@ -1,11 +1,17 @@
 from django.contrib import admin
 from django.http import JsonResponse
+from django.db import DatabaseError, connection
 from django.urls import include, path
 
 from accounts.views import UserSettingView
 
 
 def health(request):
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1")
+    except DatabaseError:
+        return JsonResponse({"status": "unavailable"}, status=503)
     return JsonResponse({"status": "ok"})
 
 

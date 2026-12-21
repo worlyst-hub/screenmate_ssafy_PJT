@@ -29,3 +29,10 @@ test('원래 화면 번호 모드를 명시적으로 켜고 끈다', () => {
   assert.deepEqual(voiceCommand('번호 꺼 줘'), { action: 'MODE', value: 'off' })
   assert.equal(voiceCommand('번호가 뭐야?'), null)
 })
+
+test('검색어의 띄어쓰기를 유지하고 뒤로 가기와 질문을 구분한다', () => {
+  assert.deepEqual(voiceCommand('기초 연금 검색해 줘.'), { action: 'SEARCH', query: '기초 연금' })
+  assert.deepEqual(voiceCommand('뒤로 가 줘'), { action: 'BACK' })
+  assert.equal(voiceCommand('뒤로 가는 방법은?'), null)
+  assert.equal(voiceCommand('검색해 줘'), null)
+})

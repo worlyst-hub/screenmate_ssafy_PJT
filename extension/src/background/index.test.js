@@ -10,7 +10,14 @@ test('background의 질문 다듬기 메시지를 기존 답변·검색과 분�
   const calls = []
   let response = { ok: true, json: async () => ({ query: '서울 날씨' }) }
   globalThis.screenmateTestPost = async (...args) => { calls.push(args); return response }
+  const session = new Map()
   globalThis.chrome = {
+    tabs: { onRemoved: { addListener() {} } },
+    storage: { session: {
+      get: async key => ({ [key]: session.get(key) }),
+      set: async entries => Object.entries(entries).forEach(([key, value]) => session.set(key, value)),
+      remove: async key => session.delete(key),
+    } },
     runtime: { onMessage: { addListener: listener => listeners.push(listener) } },
     commands: { onCommand: { addListener() {} } },
   }
@@ -28,6 +35,13 @@ test('background의 질문 다듬기 메시지를 기존 답변·검색과 분�
       'const assistRequest = globalThis.screenmateTestPost; const postAssist = globalThis.screenmateTestPost')
     .replace(/from\s+['"]([^'"]+)['"]/g, (_, path) => `from ${JSON.stringify(new URL(path, url).href)}`)
   await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`)
+  const resume = (id, payload) => new Promise(resolve => {
+    for (const listener of listeners) listener({ type: MESSAGE_TYPES.SET_MODE, payload }, { tab: { id }, frameId: 0 }, resolve)
+  })
+  await resume(1, { remember: true })
+  assert.equal((await resume(2, { restore: true })).restore, false)
+  assert.equal((await resume(1, { restore: true })).restore, true)
+  assert.equal((await resume(1, { restore: true })).restore, false)
   const send = payload => new Promise(resolve => {
     let handled = false
     for (const listener of listeners) {

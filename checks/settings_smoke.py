@@ -51,5 +51,11 @@ with sync_playwright() as runtime:
     expect(tab.locator("main button").first).to_have_text("123")
     tab.evaluate("emit('OVERLAY_TOGGLE')")
     expect(badge).to_have_count(0)
+    tab.evaluate("""document.querySelector('main').innerHTML =
+      '<form role="search" onsubmit="event.preventDefault();window.searched=this.q.value"><input name="q" type="search" placeholder="검색"><button>검색</button></form>'""")
+    tab.evaluate("emit('SPEECH_TEXT',{transcript:'기초 연금 검색해 줘'})")
+    tab.get_by_text("화면 명령 실행", exact=True).click()
+    tab.wait_for_function("window.searched === '기초 연금'")
+    expect(tab.locator(".sm-overlay")).to_be_visible()
     browser.close()
-    print("웹 설정 저장·조회, 확장 메뉴, 번호 표시·선택·종료 확인")
+    print("웹 설정 저장·조회, 확장 메뉴, 번호 표시·선택·종료, 검색 명령과 쉬운 화면 확인")

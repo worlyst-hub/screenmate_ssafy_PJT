@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { targets as targetLabels, dateLabel, getPost, listComments, createComment, deleteComment, deletePost,
+import { targets as targetLabels, dateLabel, getPost, listComments, createComment, updateComment, deleteComment, deletePost,
   likePost, unlikePost, getSettings, saveSettings, settingLabels, settingValue } from '../../api/community.js'
 import { notifySettingsUpdated } from '../../extension.js'
 import SettingSummary from '../../components/SettingSummary.vue'
@@ -13,8 +13,9 @@ const route = useRoute(), router = useRouter()
 const post = ref(null), comments = ref([]), loading = ref(false), busy = ref(false)
 const error = ref(''), notice = ref(''), commentError = ref(''), commentsError = ref(''), content = ref('')
 const dialog = ref(null), previousSettings = ref(null)
+const edit = ref(null)
 let generation = 0
-const dialogTitle = computed(() => ({ apply: '내 설정에 적용할까요?', undo: '원래 설정으로 돌릴까요?', post: '이 글을 지울까요?', comment: '이 댓글을 지울까요?', submit: '댓글을 올릴까요?' })[dialog.value?.kind] ?? '확인해 주세요')
+const dialogTitle = computed(() => ({ edit: '수정한 댓글을 저장할까요?', apply: '내 설정에 적용할까요?', undo: '원래 설정으로 돌릴까요?', post: '이 글을 지울까요?', comment: '이 댓글을 지울까요?', submit: '댓글을 올릴까요?' })[dialog.value?.kind] ?? '확인해 주세요')
 function requireLogin() {
   if (localStorage.getItem('sm_token')) return true
   router.push({ path: '/login', query: { next: route.fullPath } })
@@ -24,6 +25,7 @@ watch(() => route.params.id, async (id) => {
   const current = ++generation
   post.value = null
   comments.value = []
+  edit.value = null
   previousSettings.value = null
   dialog.value = null
   error.value = notice.value = commentError.value = commentsError.value = content.value = ''
@@ -106,6 +108,12 @@ async function confirm() {
       comments.value = comments.value.filter((comment) => comment.id !== action.id)
       post.value.comment_count = Math.max(0, post.value.comment_count - 1)
       notice.value = '댓글을 지웠어요'
+    } else if (action.kind === 'edit') {
+      const { data } = await updateComment(id, action.id, action.content)
+      if (current !== generation) return
+      comments.value = comments.value.map(item => item.id === data.id ? data : item)
+      edit.value = null
+      notice.value = '댓글을 수정했어요'
     } else if (action.kind === 'submit') {
       const { data } = await createComment(id, action.content)
       if (current !== generation) return
@@ -160,9 +168,17 @@ async function confirm() {
         <ul class="list-unstyled">
           <li v-for="comment in comments" :key="comment.id" class="card comment-card p-3 my-3">
             <div class="comment-heading"><p class="muted">{{ comment.author }} · <time :datetime="comment.created_at">{{ dateLabel(comment.created_at) }}</time></p>
-            <button v-if="comment.can_delete" type="button" class="btn btn-outline-danger" :aria-label="(comment.is_mine ? '내 댓글 삭제: ' : '댓글 삭제: ') + comment.content.slice(0, 30)" :disabled="busy" @click="dialog = { kind: 'comment', id: comment.id }">삭제</button>
+            <button v-if="comment.is_mine" type="button" class="btn btn-outline-dark" :disabled="busy || !!edit"
+              :aria-label="'내 댓글 수정 ' + comment.content.slice(0, 30)" @click="edit = { id: comment.id, content: comment.content }">수정</button>
+            <button v-if="comment.can_delete && edit?.id !== comment.id" type="button" class="btn btn-outline-danger" :aria-label="(comment.is_mine ? '내 댓글 삭제: ' : '댓글 삭제: ') + comment.content.slice(0, 30)" :disabled="busy" @click="dialog = { kind: 'comment', id: comment.id }">삭제</button>
             </div>
-            <p class="post-content mb-0">{{ comment.content }}</p>
+            <form v-if="edit?.id === comment.id" @submit.prevent="dialog = { kind: 'edit', ...edit }">
+              <label for="edit-comment">댓글 수정</label>
+              <textarea id="edit-comment" v-model="edit.content" class="form-control" maxlength="1000" :disabled="busy" />
+              <button class="btn btn-primary" :disabled="busy || !edit.content.trim()">수정 저장</button>
+              <button class="btn btn-outline-dark" type="button" :disabled="busy" @click="edit = null">취소</button>
+            </form>
+            <p v-else class="post-content mb-0">{{ comment.content }}</p>
           </li>
         </ul>
 
@@ -174,7 +190,7 @@ async function confirm() {
         <ul><li v-for="change in dialog.changes" :key="change">{{ change }}</li></ul>
       </template>
       <p v-else-if="dialog?.kind === 'undo'">이 화면에서 적용하기 전의 설정으로 돌아가요.</p>
-      <p v-else-if="dialog?.kind === 'submit'" class="post-content">{{ dialog.content }}</p>
+      <p v-else-if="dialog?.kind === 'submit' || dialog?.kind === 'edit'" class="post-content">{{ dialog.content }}</p>
       <p v-else>지운 내용은 되돌릴 수 없어요.</p>
     </ConfirmDialog>
   </section>
