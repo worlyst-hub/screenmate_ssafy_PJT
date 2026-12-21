@@ -82,6 +82,15 @@ async function voiceSearch(payload, sender) {
     await chrome.tabs.create({ url, openerTabId: sender.tab.id })
     return { ok: true }
   }
+  if (payload?.recordAction) {
+    const response = await postAssist('/users/me/voice-commands/', { action: payload.recordAction })
+    return { ok: response.ok }
+  }
+  if (typeof payload?.interpret === 'string') {
+    const response = await postAssist('/voice-commands/', { text: payload.interpret })
+    const result = await response.json()
+    return response.ok ? { data: result } : { error: result.detail || '명령을 알아듣지 못했어요.' }
+  }
   if (typeof payload?.refine === 'string') {
     const text = payload.refine.trim().slice(0, 300)
     if (!text) return { error: '궁금한 내용을 입력해 주세요.' }
@@ -153,3 +162,23 @@ chrome.commands.onCommand.addListener(async (command) => {
     // 확장 프로그램이 접근할 수 없는 탭에는 content script가 없다.
   }
 })
+
+receiveMessage(({ payload }, sender, reply) => {
+  const tab = sender.tab?.id
+  if (!Number.isInteger(tab) || sender.frameId !== 0) return
+  const key = 'sm_resume_' + tab
+  async function resume() {
+    if (payload?.remember) {
+      await chrome.storage.session.set({ [key]: Date.now() + 15000 })
+      return { ok: true }
+    }
+    if (payload?.restore) {
+      const saved = await chrome.storage.session.get(key)
+      await chrome.storage.session.remove(key)
+      return { restore: saved[key] > Date.now() }
+    }
+  }
+  resume().then(reply, () => reply({ restore: false }))
+  return true
+}, [MESSAGE_TYPES.SET_MODE])
+chrome.tabs.onRemoved.addListener(id => chrome.storage.session.remove('sm_resume_' + id))

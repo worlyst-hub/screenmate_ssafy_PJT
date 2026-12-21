@@ -76,7 +76,8 @@ class SummaryView(AssistView):
                 raise ValueError
             terms = find_terms(text)
             cache_input = json.dumps({"model": config[2] if config else None, "terms": terms}, ensure_ascii=False).encode()
-            key = "screenmate:summary:v2:" + hashlib.sha256(packed + cache_input).hexdigest()
+            identifier = hashlib.sha256(packed + cache_input).hexdigest()
+            key = f"summary:{request.user.pk}:{identifier}"
             result = cache.get(key)
             if result is not None:
                 return Response(result)
@@ -91,8 +92,18 @@ class SummaryView(AssistView):
             return Response({"detail": "읽을 수 있는 본문이 없어요."}, status=400)
 
         result = {
+            "id": identifier,
             "title": mask_sensitive(result["title"]),
             "sentences": [mask_sensitive(text) for text in result["sentences"]],
         }
         cache.set(key, result, 300)
         return Response(result, status=201)
+
+
+class SummaryDetail(AssistView):
+    def get(self, request, key):
+        if re.fullmatch("[a-f0-9]{64}", key):
+            result = cache.get(f"summary:{request.user.pk}:{key}")
+            if result:
+                return Response(result)
+        return Response({"detail": "요약이 없거나 5분이 지났어요."}, status=404)

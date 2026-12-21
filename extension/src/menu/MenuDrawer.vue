@@ -179,11 +179,17 @@ watch(drawer, element => {
 }, { flush: 'post' })
 
 onMounted(() => {
+  ctx.summarize = () => {
+    opened.value = true
+    if (busy.value) stop()
+    else void read()
+  }
   window.addEventListener('resize', resizeViewport)
   window.addEventListener('keydown', closeWithEscape, true)
 })
 
 onUnmounted(() => {
+  delete ctx.summarize
   disposed = true
   resizeObserver?.disconnect()
   if (layoutFrame !== null) cancelAnimationFrame(layoutFrame)
@@ -210,9 +216,32 @@ const answer = ref('')
 const answerError = ref('')
 let answerRevision = 0
 const answering = ref(false)
+const suggestion = ref(null)
+const interpreting = ref(false)
+const labels = { BACK: '뒤로 가기', SUMMARIZE: '요약 듣기', in: '글자 크게', out: '글자 작게', up: '위로', down: '아래로' }
+async function interpret() {
+  resetQuestion()
+  const version = refineRevision
+  interpreting.value = true
+  try {
+    const result = await sendMessage(MESSAGE_TYPES.SPEECH_TEXT, { interpret: query.value })
+    if (version !== refineRevision) return
+    const command = result?.data
+    if (['BACK', 'ZOOM', 'SCROLL', 'SUMMARIZE'].includes(command?.action)) suggestion.value = command
+    else searchStatus.value = result?.error || command?.reply || '명령을 다시 말해 주세요.'
+  } catch {
+    if (version === refineRevision) searchStatus.value = '명령 해석 서버에 연결하지 못했어요.'
+  } finally {
+    if (version === refineRevision) interpreting.value = false
+  }
+}
 async function runLocal() {
-  const command = voiceCommand(query.value)
+  const command = voiceCommand(query.value) || suggestion.value
   if (!command) return
+  if (!suggestion.value) {
+    void sendMessage(MESSAGE_TYPES.SPEECH_TEXT, { recordAction: command.action }).catch(() => {})
+  }
+  suggestion.value = null
   if (command.action === 'SUMMARIZE') return read()
   if (command.action === 'ZOOM' && !ctx.isOverlayOpen()) ctx.openOverlay()
   if (command.action === 'OPEN' && !ctx.isOverlayOpen() && !ctx.hasBadges?.()) {
@@ -288,6 +317,8 @@ watch(opened, value => {
 })
 
 function resetQuestion() {
+  interpreting.value = false
+  suggestion.value = null
   ++answerRevision
   answering.value = false
   answer.value = answerError.value = ''
@@ -660,6 +691,7 @@ onUnmounted(() => document.removeEventListener('DOMContentLoaded', readIntro))
             <button type="button" @click="terms = null">풀이 닫기</button>
           </section>
           <form class="sm-search" @submit.prevent="refineQuestion">
+            <p>“기초연금 검색해 줘”, “뒤로 가”처럼 말한 뒤 실행 버튼을 누르세요. 로그인하면 명령 종류와 시간이 기록돼요.</p>
             <label for="sm-query">궁금한 것을 편하게 적거나 말해 보세요</label>
             <input id="sm-query" ref="queryInput" v-model="query" maxlength="300" @input="resetQuestion">
             <div class="sm-button-row">
@@ -676,6 +708,8 @@ onUnmounted(() => document.removeEventListener('DOMContentLoaded', readIntro))
             </div>
             <div class="sm-button-row">
               <button type="button" v-if="voiceCommand(query)" @click="runLocal">화면 명령 실행</button>
+              <button v-else-if="suggestion" type="button" @click="runLocal">{{ labels[suggestion.direction || suggestion.action] }} 실행</button>
+              <button v-else type="button" :disabled="!query.trim() || interpreting" @click="interpret">{{ interpreting ? '해석 중…' : 'AI로 화면 명령 해석' }}</button>
               <button type="button" class="sm-primary" aria-label="AI에게 질문하기" :disabled="!query.trim() || answering" @click="ask">{{ answering ? '답변 생성 중…' : 'AI에게 질문하기' }}</button>
             </div>
           </form>

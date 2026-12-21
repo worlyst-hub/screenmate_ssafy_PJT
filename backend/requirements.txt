@@ -7,3 +7,7 @@ django-allauth>=65,<66
 requests>=2.32,<3
 edge-tts>=7.4,<8
 qrcode>=8,<9
+dj-database-url>=3,<4
+psycopg[binary]>=3.2,<4
+whitenoise>=6.9,<7
+gunicorn>=26.2,<27

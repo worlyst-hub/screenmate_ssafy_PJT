@@ -7,6 +7,8 @@ SSAFY*1학기*최종\_관통프로젝트 "AI기반 보조 디지털 이용 서�
 
 ## 문서 안내
 
+[공동 시연 준비와 배포 방법](DEPLOY.md)
+
 | 문서                     | 역할                                                                              |
 | ------------------------ | --------------------------------------------------------------------------------- |
 | [SKETCH.md](./SKETCH.md) | **설계 기준.** 무엇을 왜 어떻게 만들지 정한 문서. 개발 방향·기준이 바뀔 때만 수정 |
@@ -142,6 +144,7 @@ erDiagram
     USER ||--|| USER_SETTING : settings
     USER ||--o| USER_INTEREST : topics
     USER ||--o{ ACTION_LOG : clicks
+    USER ||--o{ VOICE_COMMAND : requests
     USER ||--o{ VOICE_SESSION : connects
     VOICE_SESSION ||--o{ UTTERANCE : receives
     USER ||--o{ POST : writes
@@ -158,7 +161,7 @@ erDiagram
     }
 ```
 
-UserSetting은 회원 생성 신호로 만들고 공유 글에는 작성 당시 설정을 복사합니다. PostLike는 회원·게시글 조합의 중복을 막습니다. 요약은 5분 캐시에 두며 휴대폰 발화는 연결별로 텍스트를 저장합니다. 별도 Summary나 VoiceCommand 테이블은 없습니다.
+UserSetting은 회원 생성 신호로 만들고 공유 글에는 작성 당시 설정을 복사합니다. PostLike는 회원·게시글 조합의 중복을 막습니다. 요약은 5분 캐시에 두며 휴대폰 발화는 연결별로 텍스트를 저장합니다. VoiceCommand에는 요청한 명령 종류와 시각만 기록합니다. 요약은 별도 테이블에 저장하지 않습니다.
 
 ## 추천 알고리즘 기술 설명
 

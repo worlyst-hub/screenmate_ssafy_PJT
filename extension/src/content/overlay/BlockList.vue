@@ -1,12 +1,21 @@
 <script setup>
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
+import { glossary } from '../../menu/glossary.js'
 
 const props = defineProps({ blocks: { type: Array, required: true } })
 const expanded = ref({})
+const terms = computed(() => glossary(props.blocks.map(block =>
+  block.fullText || block.text || block.items?.join(' ') || '').join(' ')).slice(0, 10))
 </script>
 
 <template>
   <div class="sm-block-list">
+    <details v-if="terms.length">
+      <summary>어려운 말 {{ terms.length }}개 풀이 보기</summary>
+      <dl v-for="entry in terms" :key="entry.term">
+        <dt>{{ entry.term }}</dt><dd>{{ entry.alternative }}</dd>
+      </dl>
+    </details>
     <div v-for="(block, index) in blocks" :key="block.id" class="sm-block">
       <h3 v-if="block.type === 'heading'">{{ block.text }}</h3>
       <template v-else-if="block.type === 'paragraph'">
