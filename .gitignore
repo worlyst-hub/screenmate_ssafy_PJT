@@ -26,6 +26,16 @@ CLAUDE.local.md
 .claude/settings.local.json
 AGENTS.override.md
 
+# 개발용 문서·도구 (각자 컴퓨터에만 두고 저장소에는 올리지 않음)
+AGENTS.md
+CLAUDE.md
+.claude/
+docs/tasks/
+docs/member2-guide.md
+docs/web-pages.md
+docs/design/
+extension/dev/
+
 # 에디터·OS
 .vscode/
 .idea/

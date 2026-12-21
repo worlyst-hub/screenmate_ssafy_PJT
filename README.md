@@ -10,10 +10,6 @@ SSAFY_1학기_최종_관통프로젝트 "AI기반 보조 디지털 이용 서비
 |------|------|
 | [SKETCH.md](./SKETCH.md) | **설계 기준.** 무엇을 왜 어떻게 만들지 정한 문서. 개발 방향·기준이 바뀔 때만 수정 |
 | README.md (이 문서) | **진행 기록이자 제출 문서.** SKETCH를 기준으로 실제 구현한 내용을 계속 반영 |
-| [AGENTS.md](./AGENTS.md) | AI 코딩 도구(Codex · Claude Code) 공통 작업 규칙 |
-| [docs/web-pages.md](./docs/web-pages.md) | 웹 SPA 10페이지 기획 (사용자 흐름, 페이지별 내용·API·상태). 팀원 2 검토 전 |
-| [docs/tasks/](./docs/tasks/) | 작업 카드 (Claude Code 작성 → Codex 구현) |
-| [docs/member2-guide.md](./docs/member2-guide.md) | 팀원 2 시작 안내: 설치 절차, 주소 모음, 개발 목록 |
 
 ## 진행 현황
 
@@ -99,7 +95,7 @@ copy .env.example .env   # VITE_API_BASE_URL (공개값만)
 npm run dev              # http://localhost:5173 (백엔드 runserver를 함께 켜 둔다)
 ```
 
-- 경로·폴더 구조는 [web/README.md](./web/README.md), 페이지 기획은 [docs/web-pages.md](./docs/web-pages.md)
+- 경로·폴더 구조는 [web/README.md](./web/README.md)
 
 ### 확장 프로그램 빌드
 
