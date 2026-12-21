@@ -135,9 +135,9 @@ async function confirm() {
       <div class="detail-actions">
         <button type="button" class="btn btn-outline-dark like-button" aria-label="좋아요" :aria-pressed="post.liked" :disabled="busy" @click="toggleLike">좋아요 {{ post.like_count }}</button>
         <button v-if="previousSettings" type="button" class="btn btn-outline-dark" aria-label="원래대로 돌리기" :disabled="busy" @click="dialog = { kind: 'undo' }">원래대로 돌리기</button>
-        <div v-if="post.is_mine" class="author-actions">
-          <RouterLink :to="'/community/' + post.id + '/edit'" class="btn btn-outline-dark" aria-label="글 수정">수정</RouterLink>
-          <button type="button" class="btn btn-outline-danger" aria-label="글 삭제" :disabled="busy" @click="dialog = { kind: 'post' }">삭제</button>
+        <div v-if="post.is_mine || post.can_delete" class="author-actions">
+          <RouterLink v-if="post.is_mine" :to="'/community/' + post.id + '/edit'" class="btn btn-outline-dark" aria-label="글 수정">수정</RouterLink>
+          <button v-if="post.can_delete" type="button" class="btn btn-outline-danger" aria-label="글 삭제" :disabled="busy" @click="dialog = { kind: 'post' }">삭제</button>
         </div>
       </div>
       <p class="post-content my-4">{{ post.content }}</p>
@@ -160,7 +160,7 @@ async function confirm() {
         <ul class="list-unstyled">
           <li v-for="comment in comments" :key="comment.id" class="card comment-card p-3 my-3">
             <div class="comment-heading"><p class="muted">{{ comment.author }} · <time :datetime="comment.created_at">{{ dateLabel(comment.created_at) }}</time></p>
-            <button v-if="comment.is_mine" type="button" class="btn btn-outline-danger" :aria-label="'내 댓글 삭제: ' + comment.content.slice(0, 30)" :disabled="busy" @click="dialog = { kind: 'comment', id: comment.id }">삭제</button>
+            <button v-if="comment.can_delete" type="button" class="btn btn-outline-danger" :aria-label="(comment.is_mine ? '내 댓글 삭제: ' : '댓글 삭제: ') + comment.content.slice(0, 30)" :disabled="busy" @click="dialog = { kind: 'comment', id: comment.id }">삭제</button>
             </div>
             <p class="post-content mb-0">{{ comment.content }}</p>
           </li>

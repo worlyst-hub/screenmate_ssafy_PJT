@@ -12,6 +12,7 @@ class CommunityTests(APITestCase):
     def setUpTestData(cls):
         cls.owner = get_user_model().objects.create_user(username="owner", nickname="나눔이")
         cls.other = get_user_model().objects.create_user(username="other")
+        cls.staff = get_user_model().objects.create_user(username="staff", is_staff=True)
         cls.post = Post.objects.create(user=cls.owner, target="low_vision", title="큰 글씨", content="함께 써요")
 
     def login(self, user=None):
@@ -105,6 +106,40 @@ class CommunityTests(APITestCase):
         self.assertFalse(self.client.get(url).data[0]["is_mine"])
         self.login()
         self.assertEqual(self.client.delete(comment_url).status_code, 204)
+
+    def test_staff_can_delete_others_posts(self):
+        self.login(self.staff)
+        self.assertEqual(self.client.delete(self.detail()).status_code, 204)
+        self.assertFalse(Post.objects.filter(pk=self.post.pk).exists())
+
+    def test_staff_can_delete_others_comments(self):
+        comment = Comment.objects.create(post=self.post, user=self.owner, content="댓글")
+        self.login(self.staff)
+        self.assertEqual(self.client.delete(f"{self.detail()}comments/{comment.pk}/").status_code, 204)
+        self.assertFalse(Comment.objects.filter(pk=comment.pk).exists())
+
+    def test_staff_cannot_edit_others_posts(self):
+        self.login(self.staff)
+        self.assertEqual(self.client.patch(self.detail(), {"title": "관리자 수정"}).status_code, 403)
+        self.post.refresh_from_db()
+        self.assertEqual(self.post.title, "큰 글씨")
+
+    def test_can_delete_for_each_reader(self):
+        Comment.objects.create(post=self.post, user=self.owner, content="댓글")
+        for user, expected in [(self.owner, True), (self.staff, True), (self.other, False), (None, False)]:
+            with self.subTest(user=user.username if user else "비로그인"):
+                self.client.force_authenticate(user=user)
+                for url in ["/api/posts/", self.detail(), self.detail() + "comments/"]:
+                    with self.subTest(url=url):
+                        response = self.client.get(url)
+                        self.assertEqual(response.status_code, 200)
+                        data = response.data
+                        if url == "/api/posts/":
+                            data = data["results"][0]
+                        elif url.endswith("comments/"):
+                            data = data[0]
+                        self.assertIs(data["can_delete"], expected)
+                        self.assertIs(data["is_mine"], user == self.owner)
 
     def test_list_query_count_is_constant(self):
         self.login()
