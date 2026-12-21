@@ -14,6 +14,7 @@ const session = ref(null)
 const status = ref('')
 const busy = ref(false)
 const recording = ref(false)
+const autoAsk = ref(false)
 const query = ref('')
 const answer = ref('')
 const answerError = ref('')
@@ -30,7 +31,7 @@ let timer
 let pollTimer
 let generation = 0
 const endpoint = '/voice-sessions/'
-const base = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
+const base = code && location.protocol === 'https:' ? '/api' : (import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api').replace(/\/$/, '')
 
 function message(error, fallback) {
   return error.response?.data?.detail || error.message || fallback
@@ -111,7 +112,13 @@ async function poll(id, after, current) {
       after = last.id
       query.value = last.text
       status.value = 'PC 질문 입력창에 옮겼어요.'
-      void ask()
+      if (autoAsk.value) void ask()
+      else {
+        answerRevision++
+        answering.value = false
+        answer.value = answerError.value = ''
+        stopReading()
+      }
     }
   } catch (error) {
     if (current !== generation) return
@@ -150,6 +157,7 @@ async function ask() {
 
 
 function stopReading() {
+  window.speechSynthesis?.cancel()
   ++audioRevision
   player?.pause()
   player = undefined
@@ -172,7 +180,14 @@ async function readAnswer() {
   } catch {
     if (current !== audioRevision) return
     stopReading()
-    status.value = '답변 음성을 재생하지 못했어요.'
+    if (!window.speechSynthesis) {
+      status.value = '답변 음성을 재생하지 못했어요.'
+      return
+    }
+    const line = new SpeechSynthesisUtterance(answer.value)
+    line.lang = 'ko-KR'
+    line.onerror = () => { if (current + 1 === audioRevision) status.value = '한국어 음성을 확인해 주세요.' }
+    window.speechSynthesis.speak(line)
   }
 }
 
@@ -282,6 +297,7 @@ onUnmounted(() => {
   <section class="remote">
     <template v-if="code">
       <h1>휴대폰으로 말하기</h1>
+      <p>녹음은 GMS에서 글로 바뀌고, 보낸 문장은 PC 계정에 저장돼요. 개인정보는 말하지 마세요.</p>
       <button v-if="!session" :disabled="busy" @click="pair">PC에 연결하기</button>
       <template v-else>
         <button :disabled="busy" @click="start">말하기 시작</button>
@@ -302,6 +318,7 @@ onUnmounted(() => {
         <input id="remote-password" v-model="password" type="password" autocomplete="current-password" required>
         <button type="submit" :disabled="busy">로그인</button>
       </form>
+      <label v-if="auth.isLoggedIn"><input type="checkbox" v-model="autoAsk"> 휴대폰 문장으로 AI에 자동 질문하기 (크레딧 사용)</label>
       <button v-if="auth.isLoggedIn" :disabled="busy" @click="create">{{ session ? '새 QR 만들기' : '연결 QR 만들기' }}</button>
       <template v-if="session">
         <button @click="close(); status = '연결을 종료했어요.'">연결 끊기</button>
@@ -330,7 +347,16 @@ onUnmounted(() => {
 
 <style scoped>
 .remote { max-width: 48rem; margin: 2rem auto; padding: 1rem; font-size: 1.25rem; }
-button, input { font: inherit; min-height: 48px; margin: .25rem; }
+.remote { min-width: 0; width: 100%; box-sizing: border-box; overflow-wrap: anywhere; }
+.remote form { display: grid; grid-template-columns: minmax(0, 1fr); gap: .65rem; margin-block: 1rem; }
+.remote h1 { font-size: clamp(1.5rem, 6vw, 2rem); }
+button, input { min-width: 0; max-width: 100%; box-sizing: border-box; padding: .55rem; border: 2px solid currentColor; border-radius: .55rem; }
+.remote button { color: white; background: #105444; }
+.remote button:disabled { background: #455761; }
+.remote button.qr { background: white; }
+.remote input[type=checkbox] { min-height: auto; width: 24px; height: 24px; vertical-align: middle; }
+.remote img { max-width: 100%; height: auto; }
+button, input { font: inherit; min-height: 48px; margin: .25rem 0; }
 .qr { display: block; padding: .5rem; background: white; border: 2px solid #252525; }
 .qr img { display: block; }
 .answer { white-space: pre-wrap; }

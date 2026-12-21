@@ -1,5 +1,6 @@
 <!-- docs/web-pages.md 4-5 · T-13 -->
 <script setup>
+import PhoneHistory from "../components/PhoneHistory.vue"
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { getSettings, saveSettings } from '../api/community.js'
@@ -466,8 +467,7 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', beforeUnload))
             </ol>
           </template>
         </template>
-        <h2>음성 명령 기록</h2>
-        <p>준비 중이에요.</p>
+        <PhoneHistory v-if="tab === 'logs'" />
       </div>
 
       <div v-show="tab === 'view' || tab === 'menu'" class="settings-actions">

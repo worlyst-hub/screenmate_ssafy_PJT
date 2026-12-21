@@ -1,10 +1,27 @@
 <script setup>
 import { onUnmounted, ref } from 'vue'
+import { voiceCommand } from './voice-command.js'
+import { glossary } from './glossary.js'
 import { collectPage } from './readable-page.js'
 import { MESSAGE_TYPES, receiveMessage, sendMessage } from '../shared/messages.js'
 
 const { ctx } = defineProps({ ctx: { type: Object, required: true } })
 const opened = ref(false)
+const terms = ref(null)
+
+function explainPage() {
+  const text = collectPage().blocks.map(block => block.text).join('\n')
+  terms.value = glossary(text)
+}
+
+async function readTerm(item) {
+  try {
+    const result = await sendMessage(MESSAGE_TYPES.SPEAK, { text: item.term + '. ' + item.alternative })
+    if (!result?.ok && !result?.cancelled) throw Error()
+  } catch {
+    status.value = '풀이를 읽지 못했어요.'
+  }
+}
 const busy = ref(false)
 const status = ref('')
 const summary = ref(null)
@@ -18,6 +35,18 @@ const searchStatus = ref('')
 const searching = ref(false)
 let revision = 0
 let searchRevision = 0
+
+async function runLocal() {
+  const command = voiceCommand(query.value)
+  if (!command) return
+  if (command.action === 'SUMMARIZE') return read()
+  if (['ZOOM', 'OPEN'].includes(command.action) && !ctx.isOverlayOpen()) {
+    searchStatus.value = '먼저 쉬운 화면을 열고 버튼 번호를 확인해 주세요.'
+    return
+  }
+  const result = await ctx.runCommand(command)
+  searchStatus.value = result?.message || '화면을 확인해 주세요.'
+}
 
 async function ask() {
   if (!query.value.trim()) return
@@ -85,7 +114,10 @@ const removeListener = receiveMessage(({ payload }, _sender, reply) => {
   if (typeof payload?.transcript !== 'string') return
   query.value = payload.transcript.trim()
   opened.value = true
-  if (query.value) void ask()
+  answerRevision++
+  answering.value = false
+  answer.value = answerError.value = ''
+  if (query.value) searchStatus.value = '인식한 문장을 확인하고 원하는 버튼을 눌러 주세요.'
   else searchStatus.value = '궁금한 내용을 다시 말하거나 직접 입력해 주세요.'
   reply({ ok: true })
 }, [MESSAGE_TYPES.SPEECH_TEXT])
@@ -135,6 +167,17 @@ async function read() {
       <button type="button" :disabled="!busy" @click="stop">2. 멈추기</button>
       <button type="button" @click="ctx.toggleOverlay">3. 쉬운 화면 켜기·끄기</button>
     </div>
+    <button type="button" @click="explainPage">📖 이 글의 쉬운 말 풀이</button>
+    <section v-if="terms" aria-label="쉬운 말 풀이">
+      <p role="status">{{ terms.length ? terms.length + '개 표현을 찾았어요.' : '읽은 글에서 사전에 등록된 표현을 찾지 못했어요.' }}</p>
+      <ol>
+        <li v-for="item in terms" :key="item.term">
+          <strong>{{ item.term }}</strong> → {{ item.alternative }}
+          <button type="button" :aria-label="item.term + ' 풀이 듣기'" @click="readTerm(item)">듣기</button>
+        </li>
+      </ol>
+      <button type="button" @click="terms = null">풀이 닫기</button>
+    </section>
     <p v-if="status" role="status">{{ status }}</p>
     <section v-if="summary" aria-label="쉬운 요약">
       <h3>{{ summary.title }}</h3>
@@ -146,8 +189,9 @@ async function read() {
       <button type="button" @click="openMicrophone">4. 말로 질문</button>
       <button type="button" @click="openPhonePairing">5. 휴대폰 마이크 연결</button>
       <form class="sm-search" @submit.prevent="ask">
-        <label for="sm-query">궁금한 내용</label>
+        <label for="sm-query">질문 또는 명령 (예시 3번, 글자 크게, 아래로)</label>
         <input id="sm-query" v-model="query" maxlength="1000" required>
+        <button v-if="voiceCommand(query)" type="button" @click="runLocal">화면 명령 실행</button>
         <button type="submit" :disabled="answering">{{ answering ? '답변을 만들고 있어요' : '질문하기' }}</button>
         <button type="button" :disabled="searching" @click="search">네이버에서 검색</button>
       </form>
@@ -157,7 +201,7 @@ async function read() {
       <button v-if="answer" type="button" @click="stop">읽기 멈추기</button>
       <p v-if="searchStatus" role="status">{{ searchStatus }}</p>
       <section v-if="searchResults?.items.length" aria-label="네이버 검색 결과">
-        <h3>네이버 검색 결과</h3>
+        <h3>{{ searchResults.provider === 'link' ? '네이버 검색 바로가기' : '네이버 검색 결과' }}</h3>
         <ol>
           <li v-for="item in searchResults.items" :key="item.url">
             <a :href="item.url" target="_blank" rel="noopener noreferrer">{{ item.title }}</a>

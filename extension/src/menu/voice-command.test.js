@@ -1,0 +1,25 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { voiceCommand } from './voice-command.js'
+import { collectPage } from './readable-page.js'
+import { validatePageModel } from '../shared/schema.js'
+import { JSDOM } from 'jsdom'
+
+test('정해진 말만 명령으로 분류하고 질문과 결제 문장은 실행하지 않는다', () => {
+  assert.deepEqual(voiceCommand('3번 눌러 줘.'), { action: 'OPEN', target: '3' })
+  assert.equal(voiceCommand('글씨 크게').direction, 'in')
+  assert.equal(voiceCommand('아래로').direction, 'down')
+  for (const s of ['3번 결제해 줘', '글씨 크게 하려면?', '삭제', '']) assert.equal(voiceCommand(s), null)
+})
+
+test('제목을 포함한 요약 요청도 PageModel 검사 통과', () => {
+  const { window } = new JSDOM('<main><h1>신청 안내</h1><p>준비할 서류를 꼭 확인하세요.</p></main>', {url:'https://example.com/'})
+  Object.assign(globalThis, { window, document: window.document, location: window.location })
+  for (const el of document.querySelectorAll('h1,p')) {
+    el.checkVisibility = () => true
+    el.innerText = el.textContent
+  }
+  const page = collectPage()
+  assert.equal(page.blocks[0].level, 1)
+  assert.deepEqual(validatePageModel(page).errors, [])
+})

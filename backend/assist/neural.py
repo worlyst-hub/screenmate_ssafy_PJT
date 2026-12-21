@@ -7,9 +7,8 @@ from django.core.cache import cache
 from django.http import HttpResponse
 from rest_framework import serializers
 from rest_framework.response import Response
-from rest_framework.views import APIView
 
-from .views import mask_sensitive, summary_permissions
+from .views import AssistView, mask_sensitive
 from .azure_speech import speech_config, synthesize_azure
 
 VOICE = "ko-KR-SunHiNeural"
@@ -32,10 +31,7 @@ async def synthesize(text):
     return bytes(audio)
 
 
-class NeuralSpeechView(APIView):
-    def get_permissions(self):
-        return summary_permissions()
-
+class NeuralSpeechView(AssistView):
     def post(self, request):
         payload = SpeechInput(data=request.data)
         payload.is_valid(raise_exception=True)

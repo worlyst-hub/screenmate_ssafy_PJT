@@ -49,7 +49,7 @@ def recommend_actions(domain, url_pattern, actions, user):
         # 동일 기여도에서는 실제 이용 이력이 있는 신호를 먼저 설명한다.
         strongest = max(("group", "personal", "content", "structure"), key=contributions.get)
         reasons = {
-            "group": f"이 페이지 이용자 {group_ratio:.0%}가 누른 기능이에요",
+            "group": f"최근 30일 다른 이용자의 이 페이지 클릭 중 {group_ratio:.0%}예요",
             "personal": "자주 누르신 기능이에요",
             "content": f"{FUNCTION_LABELS[function_type]} 기능이에요",
             "structure": "화면 위쪽의 주요 버튼이에요",

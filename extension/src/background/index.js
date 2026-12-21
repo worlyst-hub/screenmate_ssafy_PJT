@@ -14,6 +14,7 @@ async function summarize(page) {
   const { title, blocks, content_hash } = page
   const response = await postAssist('/summaries/', { title, blocks, content_hash, source: 'current-tab' })
   if (response.status === 400) return { error: '요약할 본문을 찾지 못했어요. 읽을 문장을 선택한 뒤 다시 시도해 주세요.' }
+  if ([401, 403].includes(response.status)) return { error: 'ScreenMate 웹에서 로그인해 주세요.' }
   if (!response.ok) return { error: '요약 서버에 연결할 수 없어요.' }
   return { data: await response.json() }
 }
@@ -91,15 +92,20 @@ async function voiceSearch(payload, sender) {
   }
   const microphone = chrome.runtime.getURL(microphonePath)
   if (!sender.url?.startsWith(microphone + '?') || !Number.isInteger(payload?.sourceTab) ||
-      typeof payload?.wav !== 'string' || payload.wav.length > 700000) return { ok: false }
-
-  const bytes = Uint8Array.from(atob(payload.wav), character => character.charCodeAt(0))
-  const form = new FormData()
-  form.append('audio', new Blob([bytes], { type: 'audio/wav' }), 'speech.wav')
-  const response = await assistRequest('/transcriptions/', { method: 'POST', body: form })
-  const result = await response.json()
-  if (!response.ok) return { error: result.detail ?? '음성을 인식하지 못했어요.' }
-  const delivery = await sendToTab(payload.sourceTab, MESSAGE_TYPES.SPEECH_TEXT, { transcript: result.transcript })
+      sender.tab?.openerTabId !== payload.sourceTab) return { ok: false }
+  let transcript = payload.localText
+  if (transcript === undefined) {
+    if (typeof payload.wav !== 'string' || payload.wav.length > 700000) return { ok: false }
+    const bytes = Uint8Array.from(atob(payload.wav), character => character.charCodeAt(0))
+    const form = new FormData()
+    form.append('audio', new Blob([bytes], { type: 'audio/wav' }), 'speech.wav')
+    const response = await assistRequest('/transcriptions/', { method: 'POST', body: form })
+    const result = await response.json()
+    if (!response.ok) return { error: result.detail ?? '음성을 인식하지 못했어요.' }
+    transcript = result.transcript
+  }
+  if (typeof transcript !== 'string' || !transcript.trim() || transcript.length > 300) return { ok: false }
+  const delivery = await sendToTab(payload.sourceTab, MESSAGE_TYPES.SPEECH_TEXT, { transcript })
   if (!delivery?.ok) return { error: '원래 페이지에서 ScreenMate 메뉴를 다시 열어 주세요.' }
   await chrome.tabs.update(payload.sourceTab, { active: true })
   return { ok: true }

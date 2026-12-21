@@ -16,12 +16,12 @@ class LLMUnavailable(Exception):
     pass
 
 
-def model_config():
+def model_config(model_variable="GMS_MODEL"):
     if os.getenv("LLM_MOCK", "True").lower() in {"true", "1", "yes", "on"}:
         return None
     endpoint = os.getenv("GMS_BASE_URL", "").strip().rstrip("/")
     key = os.getenv("GMS_API_KEY", "").strip()
-    model = os.getenv("GMS_MODEL", "").strip()
+    model = os.getenv(model_variable, "").strip()
     if not endpoint.startswith("https://") or not key or key.startswith("replace-") or not model:
         raise LLMUnavailable
     return endpoint, key, model
@@ -34,7 +34,7 @@ def request_json(config, prompt, data):
             endpoint + "/chat/completions",
             headers={"Authorization": "Bearer " + key},
             json={"model": model, "messages": [
-                {"role": "system", "content": prompt},
+                {"role": "developer" if model.startswith("gpt-5") else "system", "content": prompt},
                 {"role": "user", "content": json.dumps(data, ensure_ascii=False)},
             ]},
             timeout=(4, 12),

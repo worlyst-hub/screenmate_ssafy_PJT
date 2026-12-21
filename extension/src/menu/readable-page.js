@@ -12,12 +12,12 @@ export function collectPage() {
   const seen = new Set();
   const blocks = [];
   let remaining = 8000;
-  function add(type, value) {
+  function add(type, value, level) {
     const text = clean(value);
     if (text.length < 3 || seen.has(text) || remaining < 80 || blocks.length >= 40) return;
     seen.add(text);
     const limited = text.slice(0, Math.min(750, remaining));
-    blocks.push({ id: 'b' + (blocks.length + 1), type, text: limited });
+    blocks.push({ id: 'b' + (blocks.length + 1), type, ...(level ? { level } : {}), text: limited });
     remaining -= limited.length;
   }
   if (selected) {
@@ -25,7 +25,7 @@ export function collectPage() {
   } else {
     for (const node of main.querySelectorAll('h1,h2,h3,p,li,[data-sncf],.VwiC3b')) {
       if (!isVisible(node) || (node.matches('li') && node.querySelector('p,li'))) continue;
-      add(/^H[1-3]$/.test(node.tagName) ? 'heading' : 'paragraph', node.innerText || '');
+      add(/^H[1-3]$/.test(node.tagName) ? 'heading' : 'paragraph', node.innerText || '', Number(node.tagName[1]));
     }
     if (!blocks.some(block => block.type === 'paragraph' && block.text.length > 14)) {
       for (const line of (main.innerText || '').split(/\n+/)) {
