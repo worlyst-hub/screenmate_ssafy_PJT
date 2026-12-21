@@ -22,7 +22,7 @@ Chrome의 `chrome://extensions`에서 개발자 모드를 켠 뒤 **압축해제
 
 열린 모든 탭은 설정 변경을 즉시 받고, 오버레이의 가−/가+는 해당 탭에서만 적용합니다. 다시 열면 서버에서 받은 배율을 씁니다. 고대비는 검정·흰색·노랑을 사용합니다. **결과 메모:** `default_mode: 'badge'`는 읽어 두지만 번호 표시 화면이 아직 없어 쉬운 화면을 표시합니다.
 
-오프라인 확인: 저장소 루트에서 `node --test extension/src/`, `extension/`과 `web/`에서 각각 `npm run build`. Chrome에서 실제 ID·여러 탭 즉시 반영·커뮤니티 설정 적용·서버 중지 후 캐시 사용은 별도 확인이 필요합니다.
+오프라인 확인: 저장소 루트에서 `node --test "extension/src/**/*.test.js"`, `extension/`과 `web/`에서 각각 `npm run build`. Chrome에서 실제 ID·여러 탭 즉시 반영·커뮤니티 설정 적용·서버 중지 후 캐시 사용은 별도 확인이 필요합니다.
 
 ## 이용 기록과 많이 쓰는 기능 (T-16)
 

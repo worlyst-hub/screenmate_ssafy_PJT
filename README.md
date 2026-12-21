@@ -111,7 +111,7 @@ npm run build   # dist/ 생성 (content는 IIFE 단일 파일로 따로 빌드)
 
 - `chrome://extensions` → 개발자 모드 → "압축해제된 확장 프로그램 로드" → `extension/dist/` 선택
 - 확장 ID 고정 절차는 [extension/README.md](./extension/README.md) 참고
-- 공동 스키마 테스트: 저장소 루트에서 `node --test extension/src/shared/`
+- 공동 스키마 테스트: 저장소 루트에서 `node --test "extension/src/shared/*.test.js"` (확장 전체는 `node --test "extension/src/**/*.test.js"`)
 
 ---
 
