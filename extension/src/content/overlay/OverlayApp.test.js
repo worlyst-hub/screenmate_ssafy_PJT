@@ -111,6 +111,46 @@ test('쉬운 화면의 실제 컴포넌트와 명령 연결', async t => {
     const numbers = [...root.querySelectorAll('.sm-action-no')].map(el => Number(el.textContent)).filter(no => no > 0)
     assert.deepEqual(numbers, numbers.map((_, index) => index + 1))
   }
+  await t.test('수집 완료 후 빈 화면만 안내하고 원래 화면으로 닫는다', async () => {
+    await mount({})
+    assert.match(root.textContent, /페이지를 읽고 있어요/)
+    assert.equal(root.querySelector('.sm-empty'), null)
+    const data = page()
+    Object.assign(data.model, { actions: [], blocks: [], inputs: [], nav: [] })
+    data.meta.sections = []
+    await mount(data)
+    assert.match(root.querySelector('.sm-empty').textContent, /이 화면은 쉽게 정리하지 못했어요/)
+    assert.match(root.querySelector('.sm-empty').textContent, /원래 화면에서 이용해 주세요/)
+    button('1 원래 화면으로').click()
+    assert.equal(closed, true)
+    recommendationItems.value = [{ id: 'a1', label: '추천 기능', reason: '자주 쓰는 기능' }]
+    await nextTick()
+    assert.equal(root.querySelector('.sm-empty'), null)
+    assert.ok(root.querySelector('.sm-recommend'))
+    recommendationItems.value = []
+    await nextTick()
+    assert.ok(root.querySelector('.sm-empty'))
+    app._instance.props.model = page().model
+    app._instance.props.meta = page().meta
+    await nextTick()
+    assert.equal(root.querySelector('.sm-empty'), null)
+    assert.ok(root.querySelector('.sm-page-search'))
+  })
+
+  await t.test('관심사는 펼친 다른 내용보다 아래, 숨김 안내 바로 위에 둔다', async () => {
+    const data = await collectPage({ doc: await loadFixture(t, 'easy-widgets') })
+    data.meta.hidden.ads = 1
+    await mount(data)
+    root.querySelector('.sm-others > button').click()
+    await nextTick()
+    const interest = root.querySelector('.sm-interest')
+    assert.equal(root.querySelector('.sm-widget-head .sm-interest'), null)
+    assert.ok(interest.previousElementSibling.matches('.sm-others'))
+    assert.ok(interest.nextElementSibling.matches('.sm-others-hidden'))
+    assert.equal(interest.nextElementSibling.nextElementSibling, null)
+    assert.ok(interest.querySelector('a').href.endsWith('/settings'))
+  })
+
   await t.test('T-17 오프라인 위젯: 폭·배율별 검색 한 줄과 계정 버튼, 오른쪽 열 순서', async () => {
     const style = dom.window.document.createElement('style')
     style.textContent = styles
@@ -143,15 +183,19 @@ test('쉬운 화면의 실제 컴포넌트와 명령 연결', async t => {
           assert.equal(root.querySelector('.sm-page-search').firstElementChild.className, 'sm-action-no')
           assert.equal(root.querySelector('.sm-page-search input').placeholder, '검색어를 말하거나 입력하세요')
           assert.equal(css('.sm-account-primary').flexBasis, '100%')
-          assert.equal(css('.sm-account-primary').whiteSpace, 'nowrap')
-          assert.equal(css('.sm-account-secondary').whiteSpace, 'nowrap')
+          assert.equal(css('.sm-account-primary').whiteSpace, 'normal')
+          assert.equal(css('.sm-account-secondary').whiteSpace, 'normal')
+          assert.equal(css('.sm-recommend-grid').flexWrap, 'wrap')
+          assert.notEqual(css('.sm-recommend-grid').overflowX, 'auto')
+          assert.equal(css('.sm-recommend-title').whiteSpace, 'normal')
+          assert.equal(css('.sm-recommend-action').maxWidth, '100%')
+          assert.notEqual(css('.sm-account-actions').overflowX, 'auto')
           assert.equal(css('.sm-account-secondary').flexBasis, 'auto')
           assert.deepEqual([...root.querySelector('.sm-widget-side').children].map(el => el.classList[1]),
             ['sm-account', 'sm-rank', 'sm-weather', 'sm-stock'])
           const wide = width / scale >= 1000
           assert.equal(css('.sm-widget-columns').gridTemplateColumns, wide ? 'minmax(0px, 2fr) minmax(0px, 1fr)' : 'minmax(0px, 1fr)')
           assert.equal(css('.sm-recommend').gridColumn, '1')
-          assert.equal(css('.sm-recommend-grid').flexWrap, 'nowrap')
           if (width / scale < 650) assert.equal(css('.sm-page-search-label').display, 'none')
           root.querySelector('.sm-account-primary').click()
           assert.deepEqual(commands.at(-1), { action: 'OPEN', target: accountId })

@@ -15,7 +15,6 @@ defineEmits(['open', 'command', 'select', 'expand', 'others'])
   <div class="sm-widget-head">
     <SearchBar v-if="view.search" :search="view.search" @command="$emit('command', $event)" />
     <RecommendRow :numbers="view.numbers" @command="$emit('command', $event)" />
-    <InterestBar :interest="view.interestBar" />
   </div>
   <div class="sm-widget-columns">
     <div class="sm-widget-main">
@@ -30,5 +29,7 @@ defineEmits(['open', 'command', 'select', 'expand', 'others'])
       </template>
     </aside>
   </div>
-  <OthersRow :others="view.others" :hidden="view.hidden" @toggle="$emit('others')" @select="$emit('select', $event)" />
+  <OthersRow :others="view.others" :hidden="view.hidden" @toggle="$emit('others')" @select="$emit('select', $event)">
+    <InterestBar :interest="view.interestBar" />
+  </OthersRow>
 </template>
