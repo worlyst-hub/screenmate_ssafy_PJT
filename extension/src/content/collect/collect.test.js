@@ -13,11 +13,12 @@ import { maskText } from './mask.js'
 import { pickSiteColor, contrastRatio } from './color.js'
 import { observePage } from './observe.js'
 import { validatePageModel } from '../../shared/schema.js'
-import { loadFixture } from './fixture.js'
+import { loadFixture, mockPseudoStyles } from './fixture.js'
 
 function createDocument(t, html) {
   const dom = new JSDOM(html, { url: 'https://example.test/page?query=private#secret' })
   t.after(() => dom.window.close())
+  mockPseudoStyles(dom.window)
 
   // jsdom은 배치 계산을 하지 않으므로 실제 표시 크기만 대신 제공한다.
   const rect = function () {
@@ -130,10 +131,10 @@ test('포털의 60개 링크는 본문 우선 50개로 제한하고 문서 순�
 test('본문 제목으로 중복 이름을 구분하고 목록·표·이미지를 한 번씩 읽는다', async t => {
   const doc = await fixture(t, 'public')
   const model = await collect(doc)
-  assert.ok(model.actions.some(action => action.label === '더보기 (기초연금 안내)'))
-  assert.ok(model.actions.some(action => action.label === '더보기 (주거 지원 안내)'))
+  assert.ok(model.actions.some(action => action.label === '기초연금 안내 · 더보기'))
+  assert.ok(model.actions.some(action => action.label === '주거 지원 안내 · 더보기'))
   assert.ok(model.actions.some(action => action.label === '안내 그림 보기'))
-  assert.ok(model.nav.some(action => action.label === '로그인'))
+  assert.ok(model.actions.some(action => action.label === '로그인'))
   assert.ok(!model.actions.some(action => action.label === '이름으로 찾는 도움말'))
   assert.deepEqual(model.blocks.find(block => block.type === 'list').items,
     ['신분 확인 서류', '신청서 한 부', '주소 확인 서류'])
@@ -440,9 +441,9 @@ test('1차 4: 제목이 없거나 같아도 감싼 영역과 순번으로 버튼
   const model = await collect(doc)
   const labels = model.actions.map(action => action.label)
   assert.deepEqual(labels.slice(0, 7), [
-    'LIVE (지역 방송)', 'LIVE (문화 방송)',
-    '더보기 (주민 모임)', '더보기 (문화 행사)',
-    '진행 (같은 영역)', '진행 (같은 영역) (2번째)', '진행 (같은 영역) (3번째)',
+    '지역 방송 · LIVE', '문화 방송 · LIVE',
+    '주민 모임 · 더보기', '문화 행사 · 더보기',
+    '같은 영역 · 진행', '같은 영역 · 진행 (2번째)', '같은 영역 · 진행 (3번째)',
   ])
   assert.ok(labels.every(label => !label.startsWith('이전페이지 보기')))
   assert.equal(new Set(labels).size, labels.length)
@@ -532,7 +533,7 @@ test('2차 1: 팝업, 첫 검색, 묶음 구역 순서로 배열 자체를 정�
   const doc = await loadFixture(t, 'easy-order')
   const { model, meta } = await collectPage({ doc })
   const expected = ['dialog-link', 'dialog-close', 'header-submit',
-    'outer-first', 'outer-last', 'inner', 'search-button', 'last'].map(id => doc.getElementById(id).dataset.smId)
+    'search-button', 'outer-first', 'outer-last', 'inner', 'last'].map(id => doc.getElementById(id).dataset.smId)
   assert.deepEqual(model.actions.map(action => action.id), expected)
   assert.deepEqual(model.actions.map(action => action.no), [1, 2, 3, 4, 5, 6, 7, 8])
   assert.deepEqual(validatePageModel(model), { ok: true, errors: [] })

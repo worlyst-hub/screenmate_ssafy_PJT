@@ -6,7 +6,7 @@ import { splitTopics } from './topic.js'
 const groupSelector = 'section, article, aside, ul, ol, [role="region"], [role="tablist"]'
 const boxSelector = `${groupSelector}, div, main, form, fieldset`
 
-function ownHeading(box, options) {
+export function ownHeading(box, options) {
   return Array.from(box.querySelectorAll('h2, h3, h4')).find(heading => {
     if (!options.isVisible(heading) || isSlideName(readVisibleText(heading, options))) return false
     // 자식 구역의 제목을 바깥 상자의 제목으로 가져오지 않는다.
@@ -65,13 +65,18 @@ export function groupActions(candidates, options) {
     return ''
   }))
   for (const group of split) {
+    if (options.roleForGroup) group.role = options.roleForGroup(group)
     const previous = merged.at(-1)
-    if (previous?.title === group.title) {
+    // 기사 한 개짜리 구역은 역할 판정의 최소 개수에 못 미쳐도 이웃 기사 묶음과 합친다.
+    const sameRole = previous?.role === group.role || (previous?.kind === 'articles' && group.kind === 'articles'
+      && [previous.role, group.role].every(role => ['other', 'headline'].includes(role)))
+    if (previous?.title === group.title && sameRole) {
       previous.candidates.push(...group.candidates)
       if (previous.topic !== group.topic) previous.topic = ''
       previous.topicSplit ||= group.topicSplit
       // 합친 뒤의 링크 비율과 개수로 카드 종류를 다시 판단한다.
       Object.assign(previous, describeGroup(previous))
+      if (options.roleForGroup) previous.role = options.roleForGroup(previous)
     } else {
       merged.push(group)
     }
