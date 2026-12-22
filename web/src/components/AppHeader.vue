@@ -25,7 +25,6 @@ async function logout() {
         <RouterLink to="/#guide" aria-label="사용 안내">사용 안내</RouterLink>
         <RouterLink to="/community" aria-label="설정 나눔">설정 나눔</RouterLink>
         <RouterLink to="/words">쉬운 말 풀이</RouterLink>
-        <RouterLink to="/remote">휴대폰 연결</RouterLink>
       </nav>
       <div class="header-actions">
         <template v-if="auth.isLoggedIn">
