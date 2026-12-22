@@ -561,15 +561,8 @@ async function read() {
   }
 }
 const preferences = computed(() => ctx.menuSettings?.value)
-const actions = computed(() => {
-  const settings = preferences.value
-  const defaults = ['easy', 'summary', 'phone', 'voice']
-  const chosen = settings?.menu_buttons
-  const ids = Array.isArray(chosen) && chosen.length ? chosen : defaults
-  const visible = [...new Set(ids)].filter(id =>
-    (defaults.includes(id) || id === 'font') && (id !== 'phone' || settings?.phone_enabled !== false))
-  return visible.length ? visible : ['easy']
-})
+// 메뉴 버튼은 시안(T-23) 순서로 고정한다. 웹 설정의 버튼 순서·선택은 메뉴에 반영하지 않는다.
+const actions = computed(() => ['easy', 'summary', 'phone', 'voice'])
 watch(() => preferences.value?.menu_side, side => {
   if (!interacted || side) moveCircle(side === 'left' ? 52 : viewport.value.width - 52, circle.value.y)
   if (side) void restorePosition()
@@ -638,39 +631,20 @@ onUnmounted(() => document.removeEventListener('DOMContentLoaded', readIntro))
     <div ref="drawerContent" class="sm-drawer-content">
       <h2>ScreenMate</h2>
       <div class="sm-controls">
-        <template v-for="id in actions" :key="id">
-          <button v-if="id === 'easy'" type="button" class="sm-action" :aria-pressed="overlayOpen"
-            :aria-label="overlayOpen ? '1 쉬운 화면 끄고 원래 화면으로' : '1 쉬운 화면 켜기'" @click="toggleOverlay">
-            <span class="sm-number" aria-hidden="true">1</span>
-            <svg class="sm-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v13H3zM8 21h8M12 17v4" /></svg>
-            <span>{{ overlayOpen ? '원래 화면' : '쉬운 화면' }}</span>
-            <span v-if="overlayOpen" class="sm-state">켜짐</span>
-          </button>
-          <button v-if="id === 'summary'" type="button" class="sm-action" :aria-pressed="busy"
-            :aria-label="busy ? '2 요약 멈추기' : '2 요약 듣기'" @click="busy ? stop() : read()">
-            <span class="sm-number" aria-hidden="true">2</span>
-            <svg class="sm-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m11 4-6 5H2v6h3l6 5zM15 8q4 4 0 8M18 4q8 8 0 16" /></svg>
-            <span>{{ busy ? '요약 멈추기' : '요약 듣기' }}</span>
-            <span v-if="busy" class="sm-state">읽는 중</span>
-          </button>
-          <button v-if="id === 'phone'" type="button" class="sm-action" :aria-pressed="phoneOpened" aria-label="3 휴대폰 연결 QR 열기" @click="openPhonePairing">
-            <span class="sm-number" aria-hidden="true">3</span>
-            <svg class="sm-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2" /><path d="M10 18h4" /></svg>
-            <span>휴대폰 연결</span>
-          </button>
-          <button v-if="id === 'voice'" type="button" class="sm-action" :aria-pressed="questionOpened" :aria-expanded="questionOpened"
-            aria-controls="sm-question" :aria-label="questionOpened ? '4 질문하기 접기' : '4 질문하기 펼치기'" @click="questionOpened = !questionOpened">
-            <span class="sm-number" aria-hidden="true">4</span>
-            <svg class="sm-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h18v14H9l-6 4zM8 8h8M8 12h5" /></svg>
-            <span>질문하기</span><span v-if="questionOpened" class="sm-state">접기</span>
-          </button>
-          <button v-if="id === 'font'" type="button" class="sm-action" aria-label="쉬운 화면 글자 크게" @click="enlarge">
-            <span class="sm-number" aria-hidden="true">가+</span>글자 크게
-          </button>
-        </template>
-        <button v-if="ctx.openBadges && actions.includes('easy')" type="button" :aria-pressed="numbered"
-          @click="toggleNumbers">{{ numbered ? '번호 숨기기' : '원래 화면에 번호 표시' }}</button>
-        <button v-if="busy && !actions.includes('summary')" type="button" @click="stop">읽기 멈추기</button>
+        <button type="button" class="sm-action" :aria-pressed="overlayOpen"
+          :aria-label="overlayOpen ? '1 쉬운 화면 끄고 원래 화면으로' : '1 쉬운 화면 켜기'" @click="toggleOverlay">
+          <span class="sm-number" aria-hidden="true">1</span>
+          <svg class="sm-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v13H3zM8 21h8M12 17v4" /></svg>
+          <span>{{ overlayOpen ? '원래 화면' : '쉬운 화면' }}</span>
+          <span v-if="overlayOpen" class="sm-state">켜짐</span>
+        </button>
+        <button type="button" class="sm-action" :aria-pressed="busy"
+          :aria-label="busy ? '2 요약 멈추기' : '2 요약 듣기'" @click="busy ? stop() : read()">
+          <span class="sm-number" aria-hidden="true">2</span>
+          <svg class="sm-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m11 4-6 5H2v6h3l6 5zM15 8q4 4 0 8M18 4q8 8 0 16" /></svg>
+          <span>{{ busy ? '요약 멈추기' : '요약 듣기' }}</span>
+          <span v-if="busy" class="sm-state">읽는 중</span>
+        </button>
         <div class="sm-summary-group">
           <div v-if="status || summary" class="sm-summary" role="status">
             <p v-if="status">{{ status }}</p>
@@ -680,6 +654,17 @@ onUnmounted(() => document.removeEventListener('DOMContentLoaded', readIntro))
             </section>
           </div>
         </div>
+        <button type="button" class="sm-action" :aria-pressed="phoneOpened" aria-label="3 휴대폰 연결 QR 열기" @click="openPhonePairing">
+          <span class="sm-number" aria-hidden="true">3</span>
+          <svg class="sm-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2" /><path d="M10 18h4" /></svg>
+          <span>휴대폰 연결</span>
+        </button>
+        <button type="button" class="sm-action" :aria-pressed="questionOpened" :aria-expanded="questionOpened"
+          aria-controls="sm-question" :aria-label="questionOpened ? '4 질문하기 접기' : '4 질문하기 펼치기'" @click="questionOpened = !questionOpened">
+          <span class="sm-number" aria-hidden="true">4</span>
+          <svg class="sm-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h18v14H9l-6 4zM8 8h8M8 12h5" /></svg>
+          <span>질문하기</span><span v-if="questionOpened" class="sm-state">접기</span>
+        </button>
         <section v-if="questionOpened" id="sm-question" aria-label="질문을 검색어로 다듬기">
           <button type="button" aria-label="이 글의 쉬운 말 풀이" @click="explainPage">📖 이 글의 쉬운 말 풀이</button>
           <section v-if="terms" aria-label="쉬운 말 풀이">

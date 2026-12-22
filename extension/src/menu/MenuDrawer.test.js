@@ -261,16 +261,14 @@ test('T-23 메뉴의 실제 렌더링과 비동기 흐름', async t => {
     }
     app.unmount(); app = null
   })
-  await t.test('웹 설정을 변경하면 메뉴 순서, 위치, 펼침과 QR 표시가 바뀐다', async () => {
+  await t.test('웹 설정은 메뉴 위치와 펼침을 바꾸고, 버튼은 시안 순서 4개로 고정한다', async () => {
     await mount()
     await click('ScreenMate 메뉴 닫기')
     menuSettings.value = { menu_side: 'left', menu_open: true, menu_buttons: ['font','phone','easy'], phone_enabled: false }
     await flush()
     assert.equal(root.querySelector('.sm-handle').style.left, '52px')
-    assert.deepEqual([...root.querySelectorAll('.sm-action')].map(el => el.ariaLabel), ['쉬운 화면 글자 크게','1 쉬운 화면 켜기'])
-    menuSettings.value = { ...menuSettings.value, phone_enabled: true }
-    await flush()
-    assert.ok(button('3 휴대폰 연결 QR 열기'))
+    assert.deepEqual([...root.querySelectorAll('.sm-action')].map(el => el.ariaLabel),
+      ['1 쉬운 화면 켜기', '2 요약 듣기', '3 휴대폰 연결 QR 열기', '4 질문하기 펼치기'])
     menuSettings.value = null
     await flush()
     assert.equal(root.querySelector('.sm-drawer'), null)
