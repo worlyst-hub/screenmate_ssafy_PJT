@@ -54,3 +54,18 @@ test('위젯: 광고·숨긴 항목 제외, 한쪽 넘기기 없는 경우 페�
   assert.equal(widget.pager.total, null)
   assert.equal(meta.widgets.filter(item => item.topic === 'news').length, 1)
 })
+
+test('T-29 실시간 순위: 제목 붙은 상자의 숨은 줄까지 1~10위를 읽고 꼬리를 뗀다', async t => {
+  const doc = await loadFixture(t, 'rank-titled')
+  const { meta } = await collectPage({ doc })
+  const ranks = meta.widgets.filter(widget => widget.kind === 'rank')
+  assert.equal(ranks.length, 1)
+  const [rank] = ranks
+  assert.equal(rank.title, '실시간 트렌드')
+  assert.deepEqual(rank.rank.items.map(item => item.no), [1, 2, 3, 4, 5, 6])
+  assert.deepEqual(rank.rank.items.map(item => item.text).slice(0, 5),
+    ['가상 가수 새 앨범', '동지 팥죽', '가상 시장 개장', '가상 지수 하락 출발', '연예인들한테만 차가운 가상 배우'])
+  assert.deepEqual(rank.rank.items.map(item => item.trend).slice(0, 4), ['', 'up', 'new', 'down'])
+  assert.equal(rank.rank.no, 1)
+  assert.ok(!JSON.stringify(rank).includes('학생 총회'), '제목 없는 "많이 본" 번호 목록은 순위로 잡지 않는다')
+})

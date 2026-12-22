@@ -123,8 +123,16 @@ export function collectWidgets({ doc, groups, sections, info, options, tag, sens
       topic: section.topic || null, tabIds, items, pager: pagerFor(box),
       top })
   }
-  // 슬라이드/순위 목록은 현재 보이는 한 줄만 남긴다.
-  for (const box of doc.querySelectorAll('section, aside, [role="region"]')) {
+  // 실시간 순위: 제목에 실시간·트렌드·순위가 붙은 상자를 먼저 찾고, 한 줄씩 돌아가며 숨은 줄까지 1~10위를 모두 읽는다.
+  const ranked = titledRank(doc, { safe, tag, options })
+  if (ranked) {
+    const sectionKey = sections.find(section => section.actionIds.some(id => ranked.ids.has(id)))?.actionIds[0] ?? null
+    const first = ranked.items[0]
+    widgets.push({ key: first.id || `rank-${widgets.length}`, sectionKey, kind: 'rank', role: 'info', title: ranked.title,
+      topic: null, tabIds: [], rank: { no: first.no, text: first.text, nextId: null, items: ranked.items } })
+  }
+  // 제목 붙은 순위 상자가 없을 때만: 슬라이드/순위 목록은 현재 보이는 한 줄만 남긴다.
+  for (const box of ranked ? [] : doc.querySelectorAll('section, aside, [role="region"]')) {
     if (!safe(box)) continue
     const lines = [...box.querySelectorAll('li, [aria-roledescription="slide"], .swiper-slide, [role="group"]')]
       .filter(el => safe(el) && (el.matches('li') || isSlideBox(el, options)))
@@ -210,4 +218,46 @@ export function linkWidgets(links) {
       topic: 'finance', tabIds: [], text: '', stock: stock.map(({ id, ...item }) => item) })
   }
   return widgets
+}
+
+const rankTitle = /실시간|트렌드|순위|인기\s*검색|급상승/
+const rankLine = /^(\d{1,2})\s*위?\s+(.{2,80})$/
+// 줄 끝의 변동 표시(신규·상승·하락·동일, ▲3)와 "댓글 241"은 제목에서 뗀다.
+const rankTail = /\s*(?:댓글\s*[\d,]+|신규|new|상승|하락|동일|유지|[▲▼↑↓]\s*\d*|-)\s*$/i
+const trendOf = text => /신규|new/i.test(text) ? 'new' : /상승|▲|↑/.test(text) ? 'up' : /하락|▼|↓/.test(text) ? 'down' : ''
+
+// 숨은 줄은 읽기 프로그램용 글자(textContent)로 읽는다. 링크 주소·입력값은 읽지 않는다.
+function titledRank(doc, { safe, tag }) {
+  const plain = el => maskText(el.textContent.replace(/\s+/g, ' ').trim())
+  const headings = [...doc.querySelectorAll('h2, h3, h4, strong, em, span, [aria-label]')]
+    .filter(el => {
+      const name = el.matches('[aria-label]') ? el.getAttribute('aria-label') : plain(el)
+      return name && name.length <= 15 && rankTitle.test(name) && !el.closest('a, button, #screenmate-root')
+    })
+  for (const heading of headings) {
+    let box = heading.parentElement
+    for (let depth = 0; box && depth < 6 && !box.matches('body'); depth += 1, box = box.parentElement) {
+      const lines = [...box.querySelectorAll('li, a')].filter(el => !el.querySelector('li'))
+      const items = new Map()
+      for (const el of lines) {
+        const match = plain(el).match(rankLine)
+        if (!match || +match[1] < 1 || +match[1] > 10 || items.has(+match[1])) continue
+        let text = match[2]
+        for (let i = 0; i < 3; i += 1) text = text.replace(rankTail, '')
+        if (text.length < 2) continue
+        const link = el.matches('a') ? el : el.querySelector('a')
+        const id = link && safe(link) ? (link.getAttribute('data-sm-id') || null) : null
+        // 주소는 화면용 meta에만 두고(서버로 보내지 않음) 숨은 줄을 누를 때 다시 찾는 데 쓴다.
+        const href = link?.href && /^https?:/.test(link.href) ? link.href : ''
+        items.set(+match[1], { no: +match[1], text, trend: trendOf(match[2]), id, href })
+      }
+      if (items.size < 3) continue
+      if (!safe(box)) break
+      const sorted = [...items.values()].sort((a, b) => a.no - b.no)
+      // "실시간 실시간 트렌드"처럼 숨은 글자와 보이는 글자가 겹친 제목은 앞의 반복을 뗀다.
+      const name = (heading.matches('[aria-label]') ? heading.getAttribute('aria-label') : plain(heading)).replace(/^(.+?)\s+(?=\1)/, '')
+      return { title: name, items: sorted, ids: new Set(sorted.map(item => item.id).filter(Boolean)) }
+    }
+  }
+  return null
 }
