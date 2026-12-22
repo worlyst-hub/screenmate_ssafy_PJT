@@ -317,3 +317,30 @@ test('2차 9: 화면 모델 생성은 수집한 사이트 색과 원본 데이�
   assert.deepEqual(first, alternative)
   assert.equal(JSON.stringify({ model, meta }), original)
 })
+
+test('T-29 더 보기 안: 긴 제목 묶음은 한 줄에 하나, 링크 점 목록은 번호 버튼, 빈 제목 블록은 뺀다', () => {
+  const stories = ['길고양이 새끼인 줄 알고 데려간 동물의 정체', '노년기 운동은 젊을 때처럼 하면 안 되는 이유', '한 사람의 모든 것을 보는 건 가능할까']
+  const actions = [
+    ...stories.map((label, i) => ({ id: `s${i}`, no: i + 1, kind: 'link', label })),
+    ...['지도', '메일', '카페'].map((label, i) => ({ id: `m${i}`, no: i + 4, kind: 'link', label })),
+    ...['가상 상품 겨울 패딩 바지 여성용 기모 안감', '가상 상품 전기 유리 주전자 대용량 3.5리터', '가상 상품 휴대용 온풍기 미니 사무실용']
+      .map((label, i) => ({ id: `p${i}`, no: i + 7, kind: 'link', label })),
+  ]
+  const model = { title: '가상 포털', actions, inputs: [], nav: [], blocks: [
+    { id: 'b1', type: 'list', items: stories.map(title => `${title} 가상출판`) },
+    { id: 'b2', type: 'heading', text: '실시간', level: 2 },
+    { id: 'b3', type: 'heading', text: '오늘의 포토', level: 2 },
+  ] }
+  const meta = { host: 'portal.test', dialog: { blockIds: [], actionIds: [] }, hidden: {}, sections: [
+    { title: '서비스', actionIds: ['m0', 'm1', 'm2'] },
+    { title: '읽을거리', actionIds: ['p0', 'p1', 'p2'] },
+  ] }
+  const home = buildEasyView(model, meta)
+  const pageCard = home.categories.find(card => card.title === '페이지 글')
+  assert.deepEqual(pageCard.groups[0].actions.map(action => action.id), ['s0', 's1', 's2'])
+  assert.deepEqual(pageCard.blocks, [], '제목만 남은 블록은 그리지 않는다')
+  const kindOf = key => buildEasyView(model, meta, { screen: { section: key } }).detail.groups[0].kind
+  assert.equal(kindOf(pageCard.key), 'articles')
+  assert.equal(kindOf(home.categories.find(card => card.title === '읽을거리').key), 'articles')
+  assert.notEqual(kindOf(home.categories.find(card => card.title === '서비스').key), 'articles')
+})

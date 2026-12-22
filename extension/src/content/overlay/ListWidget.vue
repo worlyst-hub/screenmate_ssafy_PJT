@@ -1,6 +1,5 @@
 <script setup>
 import { reactive } from 'vue'
-import TabRow from './TabRow.vue'
 const failedImages = reactive(new Set())
 defineProps({ widget: Object })
 defineEmits(['open', 'expand'])
@@ -8,7 +7,10 @@ defineEmits(['open', 'expand'])
 <template>
   <section class="sm-widget" :aria-label="widget.title">
     <div class="sm-widget-heading"><h2>{{ widget.title }}</h2>
-      <TabRow v-if="widget.tabs.length" :tabs="widget.tabs" @open="$emit('open', $event)" /></div>
+      <div v-if="widget.tabs.length" class="sm-tabs" aria-label="주요 소식 분류">
+        <button v-for="tab in widget.tabs" :key="tab.id" type="button" :aria-label="tab.label"
+          :aria-pressed="tab.selected" @click="$emit('open', tab.id)"><span v-if="tab.interested" aria-hidden="true">★ </span>{{ tab.label }}</button>
+      </div></div>
     <ul class="sm-widget-list">
       <li v-for="item in widget.items" :key="item.id">
         <button type="button" :aria-label="`${item.no}번 ${item.title}`" @click="$emit('open', item.id)">

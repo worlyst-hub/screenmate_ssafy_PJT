@@ -71,6 +71,7 @@ test('쉬운 화면의 실제 컴포넌트와 명령 연결', async t => {
   let commands
   let closed
   let controls
+  let refreshes
   const root = dom.window.document.getElementById('app')
   const button = label => [...root.querySelectorAll('button')].find(item => item.getAttribute('aria-label') === label)
   async function mount(data = page()) {
@@ -78,7 +79,9 @@ test('쉬운 화면의 실제 컴포넌트와 명령 연결', async t => {
     recommendationItems.value = []
     commands = []
     closed = false
+    refreshes = 0
     const runCommand = command => commands.push(command)
+    runCommand.refresh = () => { refreshes++ }
     runCommand.connect = value => {
       controls = value
       return () => { if (controls === value) controls = null }
@@ -113,7 +116,7 @@ test('쉬운 화면의 실제 컴포넌트와 명령 연결', async t => {
   }
   await t.test('수집 완료 후 빈 화면만 안내하고 원래 화면으로 닫는다', async () => {
     await mount({})
-    assert.match(root.textContent, /페이지를 읽고 있어요/)
+    assert.match(root.textContent, /불러오는 중이에요/)
     assert.equal(root.querySelector('.sm-empty'), null)
     const data = page()
     Object.assign(data.model, { actions: [], blocks: [], inputs: [], nav: [] })
@@ -130,6 +133,7 @@ test('쉬운 화면의 실제 컴포넌트와 명령 연결', async t => {
     recommendationItems.value = []
     await nextTick()
     assert.ok(root.querySelector('.sm-empty'))
+    button('새로 고침').click()
     app._instance.props.model = page().model
     app._instance.props.meta = page().meta
     await nextTick()
@@ -182,16 +186,16 @@ test('쉬운 화면의 실제 컴포넌트와 명령 연결', async t => {
           assert.equal(css('.sm-page-search button').width, 'auto')
           assert.equal(root.querySelector('.sm-page-search').firstElementChild.className, 'sm-action-no')
           assert.equal(root.querySelector('.sm-page-search input').placeholder, '검색어를 말하거나 입력하세요')
-          // T-26: 계정 버튼은 "더 보기"로 옮기고 오른쪽 열에는 안내 문장만, 추천 줄은 따로 그리지 않는다.
-          assert.equal(root.querySelector('.sm-account-primary'), null)
-          assert.match(root.querySelector('.sm-account-note').textContent, /번 더 보기/)
+          // T-30: 오른쪽 내 계정 칸에 로그인 버튼을 번호와 함께 바로 둔다. 추천 줄은 따로 그리지 않는다.
+          assert.match(root.querySelector('.sm-account-primary').getAttribute('aria-label'), /^\d+번 /)
           assert.equal(root.querySelector('.sm-recommend'), null)
           assert.deepEqual([...root.querySelector('.sm-widget-side').children].map(el => el.classList[1]),
             ['sm-weather', 'sm-stock', 'sm-rank', 'sm-account'])
           const wide = width / scale >= 1000
-          assert.equal(css('.sm-widget-columns').gridTemplateColumns, wide ? 'minmax(0px, 2fr) minmax(0px, 1fr)' : 'minmax(0px, 1fr)')
+          assert.equal(css('.sm-widget-columns').gridTemplateColumns, wide ? 'minmax(0px, 2fr) minmax(300px, 1fr)' : 'minmax(0px, 1fr)')
           if (width / scale < 650) assert.equal(css('.sm-page-search-label').display, 'none')
-          assert.ok(Math.max(...[...root.querySelectorAll('.sm-action-no')].map(el => Number(el.textContent))) <= 9)
+          const nos = [...root.querySelectorAll('.sm-action-no')].map(el => Number(el.textContent))
+          assert.deepEqual(nos, nos.map((_, i) => i + 1), '첫 화면 번호는 1부터 빠짐없이 이어진다')
           assert.ok([...root.querySelectorAll('button')].every(el => el.getAttribute('aria-label')))
         }
       }
@@ -199,7 +203,8 @@ test('쉬운 화면의 실제 컴포넌트와 명령 연결', async t => {
       assert.equal(link.href, 'http://localhost:5173/settings')
       assert.equal(link.target, '_blank')
       assert.ok(link.rel.includes('noopener'))
-      assert.equal(root.querySelector('.sm-widget-heading .sm-tabs'), null)
+      assert.ok(root.querySelector('.sm-widget-heading .sm-tabs'))
+      assert.equal(root.querySelector('.sm-widget-heading .sm-action-no'), null)
       assert.equal(root.querySelector('.sm-widget-list strong').textContent, data.meta.widgets.find(w => w.kind === 'list').items[0].title)
       const image = root.querySelector('.sm-widget-photo img')
       image.dispatchEvent(new dom.window.Event('error'))
@@ -226,17 +231,17 @@ test('쉬운 화면의 실제 컴포넌트와 명령 연결', async t => {
       data.meta.palette = { accent: '#888888', accent2: '#eeee00' }
       await mount({ ...data, interests: { mode: 'manual', topics: ['finance'] } })
       const theme = root.querySelector('.sm-easy').style
-      assert.equal(theme.getPropertyValue('--sm-page'), '#F3F4F6')
+      assert.equal(theme.getPropertyValue('--sm-page'), '#F5F5F7')
       assert.equal(theme.getPropertyValue('--sm-ink'), '#1F2328')
-      assert.ok(contrastRatio(theme.getPropertyValue('--sm-accent-text'), '#888888') >= 4.5)
-      assert.ok(contrastRatio(theme.getPropertyValue('--sm-link'), '#F3F4F6') >= 4.5)
+      assert.ok(contrastRatio(theme.getPropertyValue('--sm-accent-text'), theme.getPropertyValue('--sm-accent')) >= 4.5)
+      assert.ok(contrastRatio(theme.getPropertyValue('--sm-link'), '#F5F5F7') >= 4.5)
       assert.ok(contrastRatio('#FFD43B', '#1F2328') >= 10)
       const css = selector => dom.window.getComputedStyle(root.querySelector(selector))
       for (const selector of ['.sm-stock-change.up', '.sm-stock-change.down']) {
         const computed = css(selector)
         assert.ok(contrastRatio(computed.color, computed.backgroundColor) >= 4.5, selector)
       }
-      for (const color of ['#59616B', '#1D5FD0', '#18733A', '#A34800', '#D0312D']) {
+      for (const color of ['#5B5F66', '#1D5FD0', '#18733A', '#A34800', '#D0312D']) {
         assert.ok(contrastRatio(color, '#ffffff') >= 4.5, color)
       }
       app._instance.props.settings = { high_contrast: true, font_scale: 2 }
@@ -394,7 +399,7 @@ test('쉬운 화면의 실제 컴포넌트와 명령 연결', async t => {
     story.click()
     assert.equal(await controls.resolveNumber(storyNo, 'OPEN'), commands.at(-1).target)
     const othersNo = Number(root.querySelector('.sm-others > button').getAttribute('aria-label').match(/^\d+/)[0])
-    assert.equal(othersNo, 9)
+    assert.equal(othersNo, 6 + root.querySelectorAll('.sm-widget-list li').length + root.querySelectorAll('.sm-account-actions button').length)
     assert.equal(await controls.resolveNumber(othersNo, 'READ'), undefined)
     await controls.resolveNumber(othersNo, 'OPEN')
     const rest = [...root.querySelectorAll('.sm-category')].find(el => el.textContent.includes('다른 서비스'))
@@ -457,7 +462,7 @@ test('쉬운 화면의 실제 컴포넌트와 명령 연결', async t => {
     assert.equal(root.querySelectorAll('.sm-action').length, 9)
     app._instance.props.meta = { ...data.meta, pageUrl: 'https://example.test/a?q=2', sections: [] }
     await nextTick()
-    assert.ok(root.querySelector('.sm-category'))
+    assert.ok(root.querySelector('.sm-detail-heading'), '같은 주소의 재수집은 상세 화면을 바꾸지 않는다')
   })
   await t.test('기사 제목 전체와 6개 표시, READ·OPEN은 원래 ID를 쓴다', async () => {
     const data = page()
@@ -552,7 +557,7 @@ test('쉬운 화면의 실제 컴포넌트와 명령 연결', async t => {
     const list = data.meta.widgets.find(widget => widget.topic === 'news')
     await mount({ ...data, interests: { mode: 'manual', topics: ['news', 'weather', 'finance'] } })
     assert.ok(root.querySelector('.sm-widget-columns'))
-    assert.equal(root.querySelectorAll('.sm-widget-list li').length, 6)
+    assert.equal(root.querySelectorAll('.sm-widget-list li').length, Math.min(8, list.items.length))
     assert.equal(root.querySelector('.sm-widget-pager'), null)
     assert.equal(commands.length, 0, '관심 탭을 자동 실행하지 않는다')
     root.querySelector('.sm-widget-list button').click()
@@ -628,5 +633,102 @@ test('쉬운 화면의 실제 컴포넌트와 명령 연결', async t => {
     assert.deepEqual(commands, [{ action: 'SUMMARIZE' }])
     assert.equal(closed, true)
     assert.ok([...root.querySelectorAll('button')].every(item => item.getAttribute('aria-label')))
+  })
+
+  await t.test('T-28 메타 재수집은 고정하고 새로 고침·주소·명령 후 revision만 반영한다', async () => {
+    const data = await collectPage({ doc: await loadFixture(t, 'portal-header-shortcuts') })
+    data.meta.pageUrl = 'https://example.test/first'
+    await mount(data)
+    const title = () => root.querySelector('.sm-widget-list strong').textContent
+    const oldTitle = title()
+    const change = text => ({ ...data.meta, widgets: data.meta.widgets.map(widget => widget.kind === 'list'
+      ? { ...widget, items: widget.items.map(item => ({ ...item, title: text })) } : widget) })
+    app._instance.props.meta = change('자동 변경은 보이지 않아요')
+    await nextTick()
+    assert.equal(title(), oldTitle)
+    button('새로 고침').click()
+    assert.equal(refreshes, 1)
+    assert.deepEqual(commands, [])
+    app._instance.props.meta = change('직접 새로 읽은 기사')
+    await nextTick()
+    assert.equal(title(), '직접 새로 읽은 기사')
+    app._instance.props.meta = { ...change('주소가 바뀐 기사'), pageUrl: 'https://example.test/second' }
+    await nextTick()
+    assert.equal(title(), '주소가 바뀐 기사')
+    app._instance.props.meta = { ...change('명령 뒤에 읽은 기사'), pageUrl: 'https://example.test/second', revision: 3 }
+    await nextTick()
+    assert.equal(title(), '명령 뒤에 읽은 기사')
+  })
+
+  await t.test('T-28 저장 탭은 OPEN 없이 바꾸고 미저장 탭만 실행하며 번호 6부터 이어 붙인다', async () => {
+    const data = await collectPage({ doc: await loadFixture(t, 'portal-header-shortcuts') })
+    const list = data.meta.widgets.find(widget => widget.role === 'headline')
+    list.tabIds = ['news-tab', 'sports-tab', 'empty-tab']
+    data.model.actions.push(...list.tabIds.map((id, i) => ({ id, label: ['뉴스', '스포츠', '연예'][i] })))
+    data.meta.selectedTabs = ['news-tab']
+    data.meta.tabItems = {
+      'news-tab': list.items,
+      'sports-tab': list.items.map((item, i) => ({ ...item, id: `sport-${i}`, title: `스포츠 기사 ${i}` })),
+    }
+    await mount({ ...data, interests: { topics: ['sports'] } })
+    assert.equal(root.querySelector('.sm-widget-list strong').textContent, '스포츠 기사 0')
+    button('뉴스').click()
+    await nextTick()
+    assert.equal(root.querySelector('.sm-widget-list strong').textContent, list.items[0].title)
+    button('스포츠').click()
+    await nextTick()
+    assert.equal(await controls.resolveNumber(6, 'OPEN'), 'sport-0')
+    assert.deepEqual([...root.querySelectorAll('.sm-widget-list .sm-action-no')].map(el => +el.textContent),
+      Array.from({ length: Math.min(8, list.items.length) }, (_, i) => 6 + i))
+    assert.deepEqual(commands, [])
+    button('연예').click()
+    assert.deepEqual(commands, [{ action: 'OPEN', target: 'empty-tab' }])
+    assert.ok([...root.querySelectorAll('button')].every(el => el.getAttribute('aria-label')))
+  })
+
+  await t.test('T-29 실시간 순위 카드는 1~5위를 변동 표시와 함께 번호 없이 보여 준다', async () => {
+    const data = await collectPage({ doc: await loadFixture(t, 'easy-widgets') })
+    const rank = data.meta.widgets.find(widget => widget.kind === 'rank')
+    rank.title = '실시간 트렌드'
+    rank.rank = { ...rank.rank, nextId: null, items: Array.from({ length: 7 }, (_, i) =>
+      ({ no: i + 1, text: `가상 순위 ${i + 1}`, trend: ['up', 'down', 'new', ''][i % 4], id: null,
+        href: i === 4 ? '' : `https://example.test/trend/${i + 1}` })) }
+    await mount(data)
+    const lines = [...root.querySelectorAll('.sm-rank-line')]
+    assert.deepEqual(lines.map(line => line.querySelector('.sm-rank-pill').textContent), ['1위', '2위', '3위', '4위', '5위'])
+    // T-30: 주소가 있는 줄은 번호 버튼으로 눌러 연다. 주소 없는 줄은 보기 전용.
+    const buttons = [...root.querySelectorAll('.sm-rank-open')]
+    assert.equal(buttons.length, 4)
+    assert.match(buttons[0].getAttribute('aria-label'), /^\d+번 1위 가상 순위 1, 오름$/)
+    buttons[0].click()
+    assert.deepEqual(commands.at(-1), { action: 'OPEN', target: 'rank:1' })
+    assert.equal(root.querySelector('.sm-rank-trend.is-up').getAttribute('aria-hidden'), 'true')
+    assert.equal(root.querySelector('.sm-rank h2').textContent, '실시간 트렌드')
+  })
+
+  await t.test('T-28 고대비·좁은 폭의 배치와 입체 버튼·말줄임 CSS를 확인한다', async () => {
+    const style = dom.window.document.createElement('style')
+    style.textContent = styles
+    dom.window.document.head.append(style)
+    try {
+      const data = await collectPage({ doc: await loadFixture(t, 'portal-header-shortcuts') })
+      await mount(data)
+      const css = selector => dom.window.getComputedStyle(root.querySelector(selector))
+      assert.match(css('.sm-service').boxShadow, /4px/)
+      assert.equal(css('.sm-stock-list strong').whiteSpace, 'nowrap')
+      assert.equal(css('.sm-stock-list strong').textOverflow, 'ellipsis')
+      assert.equal(css('.sm-service-grid').gridAutoRows, '1fr')
+      const id = data.meta.shortcuts[0]
+      recommendationItems.value = [{ id, reason: '화면 위쪽의 주요 버튼이에요' }]
+      await nextTick()
+      assert.equal(root.querySelector('.sm-service-reason'), null)
+      app._instance.props.settings = { high_contrast: true, font_scale: 2 }
+      await nextTick()
+      assert.equal(css('.sm-widget-columns').gridTemplateColumns, 'minmax(0px, 1fr)')
+      assert.equal(css('.sm-service').boxShadow, 'none')
+      assert.equal(css('.sm-service').borderTopWidth, '3px')
+      assert.equal(css('.sm-service').borderTopColor, 'rgb(255, 255, 255)')
+      assert.match(styles, /prefers-reduced-motion: reduce/)
+    } finally { style.remove() }
   })
 })

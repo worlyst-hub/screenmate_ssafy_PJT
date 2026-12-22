@@ -1,6 +1,6 @@
 <script setup>
-import { computed, ref, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
-import { buildEasyView } from '../view/easyView.js'
+import { computed, ref, shallowRef, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { buildEasyView, longGroup } from '../view/easyView.js'
 import { contrastRatio, readableColor } from '../collect/color.js'
 import TopBar from './TopBar.vue'
 import HomeScreen from './HomeScreen.vue'
@@ -19,6 +19,25 @@ const props = defineProps({
   onClose: { type: Function, required: true },
   runCommand: { type: Function, required: true },
 })
+const snapshot = shallowRef({ model: props.model, meta: props.meta })
+const selectedTabs = ref({})
+let refreshRequested = false
+watch(() => [props.model, props.meta], () => {
+  const old = snapshot.value
+  const addressChanged = (props.meta?.pageUrl ?? props.model?.url) !== (old.meta?.pageUrl ?? old.model?.url)
+  if (props.model === undefined || old.model === undefined || addressChanged || refreshRequested
+    || props.meta?.revision !== old.meta?.revision) {
+    snapshot.value = { model: props.model, meta: props.meta }
+    if (props.model !== undefined) refreshRequested = false
+    selectedTabs.value = {}
+  }
+})
+const model = computed(() => snapshot.value.model)
+const meta = computed(() => snapshot.value.meta)
+function refresh() {
+  refreshRequested = true
+  props.runCommand.refresh?.()
+}
 const root = ref(null)
 const scale = ref(1)
 // 서버 설정 변경 때만 배율을 맞춘다. 탭의 가−/가+ 조작은 저장하지 않는다.
@@ -38,30 +57,60 @@ let statusTimer
 const status = ref('')
 const confirmation = ref(null)
 const size = computed(() => width.value / scale.value >= 1000 ? 'wide' : width.value / scale.value >= 650 ? 'mid' : 'narrow')
-const widgetView = computed(() => props.model && props.meta
-  ? buildWidgetView(props.model, props.meta, {
-    interests: props.interests ?? props.meta.interests ?? null, expanded: expanded.value,
-    recommendations: recommendationItems.value,
+// 실시간 순위 줄 수: 넓은 화면에서 오른쪽 칸 높이가 왼쪽 기사 목록과 맞도록 잰다(좁으면 5줄).
+const rankLimit = ref(5)
+function fitRank() {
+  const main = root.value?.querySelector('.sm-widget-main > .sm-widget')
+  const rank = root.value?.querySelector('.sm-widget-side > .sm-rank')
+  const list = rank?.querySelector('.sm-rank-list')
+  const total = widgetView.value?.side.find(widget => widget.kind === 'rank')?.total ?? 0
+  if (size.value !== 'wide' || !main?.lastElementChild || !list?.children.length || total <= 1) {
+    if (size.value !== 'wide' && rankLimit.value !== 5) rankLimit.value = 5
+    return
+  }
+  const listBox = list.getBoundingClientRect()
+  const line = (listBox.height + 10) / list.children.length
+  if (!line) return
+  // 왼쪽: 기사 목록 내용이 끝나는 곳(+카드 아래 여백). 오른쪽: 순위 칸이 늘어난 만큼을 뺀 열 내용 끝(아래 내 계정 칸 포함).
+  const pad = el => parseFloat(getComputedStyle(el).paddingBottom) || 0
+  const rankBox = rank.getBoundingClientRect()
+  const rankFree = Math.max(0, rankBox.bottom - pad(rank) - listBox.bottom)
+  const sideEnd = rank.parentElement.lastElementChild.getBoundingClientRect().bottom - rankFree
+  const diff = main.lastElementChild.getBoundingClientRect().bottom + pad(main) - sideEnd
+  // 조금 모자라는 정도(8px 이하)는 그대로 두어 줄 수가 번갈아 바뀌지 않게 한다.
+  const delta = diff >= 0 ? Math.floor(diff / line) : diff < -8 ? -Math.ceil(-diff / line) : 0
+  const next = Math.max(3, Math.min(10, total, rankLimit.value + delta))
+  if (next !== rankLimit.value) rankLimit.value = next
+}
+const widgetView = computed(() => model.value && meta.value
+  ? buildWidgetView(model.value, meta.value, {
+    interests: props.interests ?? meta.value.interests ?? null, expanded: expanded.value, selectedTabs: selectedTabs.value,
+    recommendations: recommendationItems.value, rankLimit: rankLimit.value,
   }) : null)
 const view = computed(() => {
-  if (!props.model || !props.meta) return null
-  const easy = buildEasyView(props.model, props.meta, { screen: screen.value, expanded: expanded.value })
+  if (!model.value || !meta.value) return null
+  const easy = buildEasyView(model.value, meta.value, { screen: screen.value, expanded: expanded.value })
   const extra = typeof screen.value === 'object'
     && widgetView.value?.extraCategories.find(category => category.key === screen.value.section)
   if (!extra) return easy
   let number = 1
   const numbers = [{ no: 0, kind: 'back', target: 'home' }]
+  const tabs = extra.tabs.map(tab => {
+    const no = number++
+    numbers.push({ no, kind: 'tab', target: tab.id })
+    return { ...tab, no }
+  })
   let hiddenCount = 0
   const groups = extra.groups.map(group => {
     const shown = expanded.value[extra.key] ? group.actions : group.actions.slice(0, 9)
     hiddenCount += group.actions.length - shown.length
-    return { ...group, actions: shown.map(action => {
+    return { ...group, kind: longGroup(group) ? 'articles' : group.kind, actions: shown.map(action => {
       const no = number++
       numbers.push({ no, kind: 'action', target: action.id })
       return { ...action, no }
     }) }
   })
-  return { ...easy, screen: 'detail', numbers, detail: { ...extra, groups, hiddenCount } }
+  return { ...easy, screen: 'detail', numbers, detail: { ...extra, tabs, groups, hiddenCount } }
 })
 const emptyHome = computed(() => {
   if (!view.value || view.value.screen !== 'home' || widgetView.value || recommendationItems.value.length) return false
@@ -71,18 +120,18 @@ const emptyHome = computed(() => {
 })
 const theme = computed(() => {
   if (props.settings?.high_contrast) return { ...highContrastTheme, '--sm-scale': scale.value }
-  const palette = props.meta?.palette ?? { page: '#f7f7f8', card: '#ffffff', ink: '#2c2e33', accent: props.meta?.siteColor ?? '#17337a', accent2: '#17337a' }
+  const palette = { accent: '#1F2328' }
   const ink = '#1F2328'
   const accentInk = readableColor(ink, [palette.accent])
   return {
-    '--sm-scale': scale.value, '--sm-page': '#F3F4F6', '--sm-card': '#ffffff',
+    '--sm-scale': scale.value, '--sm-page': '#F5F5F7', '--sm-card': '#ffffff',
     '--sm-ink': ink, '--sm-accent': palette.accent,
     '--sm-link': '#1D5FD0',
     '--sm-accent-text': contrastRatio(palette.accent, accentInk) >= contrastRatio(palette.accent, '#ffffff') ? accentInk : '#ffffff',
     '--sm-accent-soft': `color-mix(in srgb, ${palette.accent} 16%, #ffffff)`,
   }
 })
-const address = computed(() => props.meta?.pageUrl ?? props.model?.url)
+const address = computed(() => meta.value?.pageUrl ?? model.value?.url)
 watch(address, (value, previous) => {
   if (value === previous) return
   screen.value = 'home'
@@ -102,7 +151,10 @@ onMounted(() => {
       const numbers = view.value?.screen === 'home' && widgetView.value ? widgetView.value.numbers : view.value?.numbers
       const item = numbers?.find(item => item.no === no)
       if (!item) return undefined
-      if (['action', 'tab'].includes(item.kind)) return item.target
+      if (['action', 'tab'].includes(item.kind)) {
+        if (action === 'OPEN' && selectCachedTab(item.target)) return true
+        return item.target
+      }
       if (action !== 'OPEN') return undefined
       if (item.kind === 'card' || item.kind === 'back') {
         await select(item.kind === 'back' ? 'home' : item.target)
@@ -136,6 +188,8 @@ onMounted(() => {
   })
   const overlay = root.value.closest('.sm-overlay')
   if (overlay) overlay.dataset.size = size.value
+  // 기사 사진이 늦게 뜨면 왼쪽 목록 높이가 바뀌므로 순위 줄 수를 다시 잰다.
+  root.value.addEventListener('load', () => nextTick(fitRank), true)
   if (typeof ResizeObserver !== 'undefined') {
     observer = new ResizeObserver(entries => {
       width.value = entries[0].borderBoxSize?.[0]?.inlineSize || entries[0].contentRect.width
@@ -143,6 +197,7 @@ onMounted(() => {
     observer.observe(overlay ?? root.value)
   }
 })
+watch([width, scale, () => meta.value, rankLimit, screen], () => nextTick(fitRank), { flush: 'post' })
 onBeforeUnmount(() => {
   observer?.disconnect()
   disconnectControls?.()
@@ -169,18 +224,29 @@ async function select(key) {
 function changeScale(direction) {
   scale.value = Math.min(2, Math.max(1, Math.round((scale.value + direction) * 10) / 10))
 }
-const openAction = id => props.runCommand({ action: 'OPEN', target: id })
+function selectCachedTab(id) {
+  if (!Object.hasOwn(meta.value?.tabItems ?? {}, id)) return false
+  const widget = widgetView.value?.main.find(item => item.tabIds.includes(id))
+  if (!widget) return false
+  selectedTabs.value[widget.key] = id
+  screen.value = 'home'
+  return true
+}
+const openAction = id => {
+  if (selectCachedTab(id)) return
+  return props.runCommand({ action: 'OPEN', target: id })
+}
 const readPage = () => props.runCommand({ action: 'SUMMARIZE' })
 const readAction = id => props.runCommand({ action: 'READ', target: id })
 </script>
 
 <template>
   <div ref="root" class="sm-easy" :class="{ 'sm-high-contrast': settings?.high_contrast }" :data-default-mode="defaultMode" :data-size="size" :style="theme">
-    <TopBar :site-name="view?.header.siteName || '페이지 안내'" :site-address="meta?.host" :scale="scale" @resize="changeScale" @read="readPage" @close="onClose" />
+    <TopBar :site-name="view?.header.siteName || '페이지 안내'" :site-address="meta?.host" :scale="scale" @resize="changeScale" @refresh="refresh" @read="readPage" @close="onClose" />
     <p v-if="status" class="sm-command-status" role="status">{{ status }}</p>
     <ConfirmCard v-if="confirmation" :message="confirmation.message" @accept="acceptConfirmation" @cancel="confirmation = null" />
     <div class="sm-content">
-      <p v-if="model === undefined" role="status">페이지를 읽고 있어요</p>
+      <p v-if="model === undefined" role="status">불러오는 중이에요</p>
       <p v-else-if="!view" role="status">이 페이지는 아직 읽지 못했어요</p>
       <section v-else-if="emptyHome" class="sm-widget sm-empty" aria-labelledby="sm-empty-title">
         <div role="status">

@@ -27,18 +27,30 @@ export function dustSegments(text = '') {
 
 // 역할별 기본 카드 이름 (구역 제목이 없을 때)
 const roleNames = { headline: '뉴스 더 보기', directory: '언론사·목록', feed: '읽을거리', product: '쇼핑', guide: '안내' }
-const HOME_LIMIT = 9
+const MAIN_LIMIT = 8
 
-// 포털 첫 화면: 검색 → 자주 쓰는 서비스 4개 → 오늘의 뉴스 3개 → (오른쪽 정보 카드) → 더 보기.
-// 번호는 위에서 아래 순서로 붙이고, 펼치기 전 번호는 9개를 넘기지 않는다.
-export function buildWidgetView(model, meta, { interests = null, expanded = {}, recommendations = [] } = {}) {
-  const lists = (meta.widgets ?? []).filter(widget => widget.kind === 'list' && widget.items.length >= 3)
+// 이유 종류가 있는 응답은 종류를 우선하고, 구형 서버만 표시 문구로 판정한다.
+export function isDefaultRecommendation(item) {
+  const kind = item.reason_type ?? item.reason_kind ?? item.reasonType
+  return kind != null ? ['structure', 'default'].includes(kind)
+    : item.reason?.trim() === '화면 위쪽의 주요 버튼이에요'
+}
+// 같은 이름 링크를 구별하려고 수집기가 붙인 꼬리(" (2번째)")는 화면에 보이지 않는다.
+const plainLabel = label => (label ?? '').replace(/\s*\(\d+번째\)$/, '')
+
+// 포털 첫 화면: 검색 → 자주 쓰는 서비스 4개 → 주요 목록 8개 → (오른쪽 정보 카드) → 더 보기.
+// 번호는 위에서 아래 순서로 이어 붙인다.
+export function buildWidgetView(model, meta, { interests = null, expanded = {}, recommendations = [], selectedTabs = {}, rankLimit = 5 } = {}) {
+  const allLists = (meta.widgets ?? []).filter(widget => widget.kind === 'list')
+  const lists = allLists.filter(widget => widget.items.length >= 3)
   if (!lists.length) return null
   // 알림이 떠 있는 동안에는 기존 알림 우선 화면을 유지한다.
   if (meta.dialog?.actionIds.length || meta.dialog?.blockIds.length) return null
   const easy = buildEasyView(model, meta)
   const topics = Array.isArray(interests?.topics) ? interests.topics.map(toServerTopic).filter(Boolean) : []
   const labels = topics.map(topic => topicNames[topic])
+  const isInterested = tab => topics.includes(toServerTopic(tab.topic)) || labels.includes(tab.label)
+    || (topics.includes('finance') && /^(경제|증권|금융)$/.test(tab.label))
   const actions = new Map([...model.actions, ...model.nav].map(action => [action.id, {
     ...action, label: meta.labels?.[action.id] || action.label, icon: meta.icons?.[action.id],
     selected: meta.selectedTabs?.includes(action.id) ?? false,
@@ -48,15 +60,27 @@ export function buildWidgetView(model, meta, { interests = null, expanded = {}, 
   const infoIds = new Set((meta.sections ?? []).filter(section => section.role === 'info').flatMap(section => section.actionIds))
   const isInfoList = widget => widget.items.filter(item => infoIds.has(item.id)).length * 2 >= widget.items.length
   // 주요 목록: 관심 주제와 맞는 목록 → 기사 제목 목록(headline) → 언론사 로고판·피드·상품이 아닌 목록 → 아무 목록
-  const interested = lists.filter(widget => widget.role !== 'directory' && topics.includes(toServerTopic(widget.topic)))
+  const interested = lists.filter(widget => widget.role !== 'directory' && !isInfoList(widget)
+    && (isInterested({ topic: widget.topic, label: widget.title })
+      || widget.tabIds?.some(id => isInterested(actions.get(id) ?? {}))))
   const headlines = lists.filter(widget => widget.role === 'headline' && !isInfoList(widget))
   const plain = lists.filter(widget => !['directory', 'feed', 'product'].includes(widget.role) && !isInfoList(widget))
   // 재생시간이 붙은 동영상 목록은 기사 제목 목록보다 뒤로 미룬다.
   const isVideo = widget => widget.items.some(item => /재생시간|(?:^|\s)\d{1,2}:\d{2}(?:\s|$)/.test(item.title))
+  const listTitle = widget => {
+    if (widget.title && !['기사', '목록'].includes(widget.title)) return widget.title
+    if (isVideo(widget)) return '동영상'
+    return ['product', 'feed'].includes(widget.role) ? roleNames[widget.role] : widget.title
+  }
   const articles = items => [...byTop(items.filter(widget => !isVideo(widget))), ...byTop(items.filter(isVideo))]
-  let picked = interested[0] ?? articles(headlines)[0] ?? articles(plain)[0] ?? byTop(lists)[0]
+  // 탭 묶음(예: 오늘의 소식 뉴스·스포츠·연예)은 연 순간 어느 탭이든 항상 주요 목록이다. 관심사는 탭 순서만 정한다.
+  // 상품·피드·목록판의 탭(예: 쇼핑 디지털/가전·식품)은 주요 목록으로 고정하지 않는다.
+  const tabbedLists = lists.filter(widget => widget.tabIds?.length >= 2 && !isInfoList(widget)
+    && !['directory', 'feed', 'product'].includes(widget.role))
+  const tabbed = byTop(tabbedLists.filter(widget => widget.role === 'headline'))[0] ?? byTop(tabbedLists)[0]
+  let picked = tabbed ?? interested[0] ?? articles(headlines)[0] ?? articles(plain)[0] ?? byTop(lists)[0]
   // 기사 목록 위젯이 없고(동영상·상품뿐) 기사 제목 구역(headline)이 있으면, 같은 이름 구역의 긴 제목 링크를 모아 쓴다.
-  if (!interested.length && (isVideo(picked) || !['headline', undefined].includes(picked.role))) {
+  if (!tabbed && !interested.length && (isVideo(picked) || !['headline', undefined].includes(picked.role))) {
     const listed = new Set(lists.flatMap(widget => widget.items.map(item => item.id)))
     const isStory = id => !listed.has(id) && !infoIds.has(id) && Array.from(actions.get(id)?.label ?? '').length >= 15
     const first = (meta.sections ?? []).find(section => section.role === 'headline'
@@ -69,7 +93,17 @@ export function buildWidgetView(model, meta, { interests = null, expanded = {}, 
       lists.push(picked)
     }
   }
-  const mainWidget = { ...picked, title: picked.title || '오늘의 뉴스' }
+  const mainTabs = (picked.tabIds ?? []).filter(id => actions.has(id)).map(id => {
+    const tab = { ...actions.get(id), label: plainLabel(actions.get(id).label) }
+    return { ...tab, interested: isInterested(tab) }
+  })
+    .sort((a, b) => Number(b.interested) - Number(a.interested))
+  const initialTab = mainTabs.find(tab => tab.selected)?.id
+  const preferredTab = mainTabs.find(tab => tab.interested)?.id ?? initialTab
+  const activeTab = selectedTabs[picked.key] ?? (picked.tabIds?.includes(meta.preferredTab) ? meta.preferredTab : null)
+    ?? (Object.hasOwn(meta.tabItems ?? {}, preferredTab) ? preferredTab : initialTab)
+  const mainWidget = { ...picked, title: listTitle(picked) || '오늘의 뉴스', tabIds: picked.tabIds ?? [],
+    items: meta.tabItems?.[activeTab] ?? picked.items }
 
   const numbers = []
   const numbered = (item, kind = 'action', target = item.id) => {
@@ -84,7 +118,8 @@ export function buildWidgetView(model, meta, { interests = null, expanded = {}, 
   const accountIds = new Set((meta.accounts ?? []).filter(id => actions.has(id)))
   const shortcutIds = (meta.shortcuts ?? []).filter(id => actions.has(id) && !accountIds.has(id))
   let tiles = shortcutIds.slice(0, 4).map(id => ({ ...actions.get(id) }))
-  const pick = recommendations.find(item => actions.has(item.id) && !accountIds.has(item.id))
+  // 이용 기록이 아닌 기본 추천("화면 위쪽의 주요 버튼")은 ★ 칸으로 만들지 않는다.
+  const pick = recommendations.find(item => actions.has(item.id) && !accountIds.has(item.id) && !isDefaultRecommendation(item))
   if (pick) {
     const tile = { ...actions.get(pick.id), recommended: true, reason: pick.reason || '' }
     const index = tiles.findIndex(item => item.id === pick.id)
@@ -93,60 +128,143 @@ export function buildWidgetView(model, meta, { interests = null, expanded = {}, 
   }
   const shortcuts = tiles.map(item => numbered(item))
 
-  // 뉴스 항목 수는 남은 번호에 맞춘다(마지막 번호는 "더 보기").
-  const room = Math.max(1, Math.min(shortcuts.length ? 3 : 6, HOME_LIMIT - numbers.length - 1))
-  const main = [{ ...mainWidget, tabs: [], items: mainWidget.items.slice(0, room).map(item => numbered(item)),
+  const room = MAIN_LIMIT
+  const main = [{ ...mainWidget, tabs: mainTabs.map(tab => ({ ...tab, selected: tab.id === activeTab })), items: mainWidget.items.slice(0, room).map(item => numbered(item)),
     hiddenCount: Math.max(0, mainWidget.items.length - room), more: null, pager: null }]
 
-  // 오른쪽 정보 카드는 보기 전용(번호 없음).
+  // 오른쪽 정보 카드: 날씨·증시는 보기 전용, 실시간 순위 줄은 눌러서 연다(번호는 주요 목록 다음).
+  // 순위 줄 수는 화면이 잰 오른쪽 칸 높이(rankLimit)에 맞춘다.
   const side = []
   for (const kind of ['weather', 'stock', 'rank']) {
     const widget = (meta.widgets ?? []).find(item => item.kind === kind)
     if (!widget) continue
-    side.push(kind === 'stock' ? { ...widget, stock: widget.stock.slice(0, 3) } : { ...widget, next: null })
+    if (kind === 'stock') side.push({ ...widget, stock: widget.stock.slice(0, 3) })
+    else if (kind === 'rank') {
+      const lines = (widget.rank.items?.length ? widget.rank.items : [{ ...widget.rank, id: widget.key }])
+        .slice(0, Math.max(1, Math.min(10, rankLimit)))
+        .map(line => {
+          const target = line.id || (line.href ? `rank:${line.no}` : null)
+          return target ? { ...line, target, actionNo: numbered({ id: target }).no } : line
+        })
+      side.push({ ...widget, next: null, lines, total: widget.rank.items?.length || 1 })
+    } else side.push({ ...widget, next: null })
   }
+  // 내 계정: 로그인·회원가입(로그인했으면 로그아웃·내 정보) 두 개를 오른쪽 칸에 바로 둔다. 나머지는 더 보기의 "내 계정".
+  const accountRank = action => /로그인|로그아웃|log\s*(?:in|out)|sign\s*in/i.test(action.label) ? 0
+    : /회원\s*가입|가입하기|sign\s*up|내\s*정보|마이/i.test(action.label) ? 1 : 2
+  const sideAccounts = [...accountIds].map(id => actions.get(id))
+    .sort((a, b) => accountRank(a) - accountRank(b)).slice(0, 2).map(action => numbered(action))
 
   // "더 보기" 안 카드
-  const asAction = item => ({ id: item.id, label: item.title, icon: null })
+  const asAction = item => ({ id: item.id, label: item.title, href: item.href, icon: null })
   const group = (key, list, kind = 'buttons') => ({ key, kind, actions: list, tabs: [] })
   const card = (key, title, groups, info = []) => {
     const all = groups.flatMap(item => item.actions)
     return { key, title, count: all.length || info.length, preview: all.slice(0, 3).map(item => item.label).join(' · ')
       || info.map(item => item.lines.join(' ')).join(' '), tabs: [], groups, info, hiddenCount: 0, next: null }
   }
-  const isInterested = tab => topics.includes(toServerTopic(tab.topic)) || labels.includes(tab.label)
-    || (topics.includes('finance') && /^(증권|금융)$/.test(tab.label))
   const extraCategories = []
   const restShortcuts = shortcutIds.filter(id => !tiles.some(item => item.id === id)).map(id => actions.get(id))
   if (restShortcuts.length) extraCategories.push(card('widget:shortcuts', '다른 서비스', [group('shortcuts', restShortcuts)]))
-  const mainTabs = mainWidget.tabIds.filter(id => actions.has(id)).map(id => actions.get(id))
-    .sort((a, b) => Number(isInterested(b)) - Number(isInterested(a)))
-  extraCategories.push(card(`widget:${mainWidget.key}`, mainWidget.title ? `${mainWidget.title} 더 보기` : '뉴스 더 보기',
-    [...(mainTabs.length ? [group('tabs', mainTabs)] : []), group('items', mainWidget.items.map(asAction), 'articles')]))
-  for (const widget of lists.filter(item => item.key !== mainWidget.key && !isInfoList(item))) {
-    extraCategories.push(card(`widget:${widget.key}`, widget.title || roleNames[widget.role] || '목록',
-      [group('items', widget.items.map(asAction), widget.role === 'headline' ? 'articles' : 'buttons')]))
+  const allTabItems = mainTabs.flatMap(tab => meta.tabItems?.[tab.id] ?? [])
+  const mainItems = allTabItems.length ? allTabItems : mainWidget.items
+  extraCategories.push({ ...card(`widget:${mainWidget.key}`, mainWidget.title ? `${mainWidget.title} 더 보기` : '뉴스 더 보기',
+    [...(mainTabs.length ? [group('tabs', mainTabs)] : []), group('items', mainItems.map(asAction), 'articles')]), topic: mainWidget.topic })
+  const sideIds = new Set((meta.sections ?? []).filter(section => side.some(widget => section.actionIds.includes(widget.key)
+    || section.actionIds.includes(widget.sectionKey))).flatMap(section => section.actionIds))
+  const sameSide = widget => side.some(item => item.key === widget.key || item.sectionKey && item.sectionKey === widget.sectionKey)
+    || sideIds.has(widget.key) || sideIds.has(widget.sectionKey)
+  for (const widget of allLists.filter(item => item.key !== mainWidget.key && !isInfoList(item) && !sameSide(item))) {
+    const title = listTitle(widget) || roleNames[widget.role] || '목록'
+    extraCategories.push({ ...card(`widget:${widget.key}`, title,
+      [group('items', widget.items.map(asAction), ['headline', 'product', 'feed'].includes(widget.role) ? 'articles' : 'buttons')]),
+      topic: widget.topic })
   }
-  const accounts = [...accountIds].map(id => actions.get(id))
+  const accounts = [...accountIds].filter(id => !sideAccounts.some(item => item.id === id)).map(id => actions.get(id))
   if (accounts.length) extraCategories.push(card('widget:accounts', '내 계정', [group('accounts', accounts)]))
-  for (const widget of (meta.widgets ?? []).filter(item => item.kind === 'info')) {
+  for (const widget of (meta.widgets ?? []).filter(item => item.kind === 'info' && !sameSide(item))) {
     extraCategories.push(card(`widget:${widget.key}`, widget.title || '정보', [], [{ title: widget.title, lines: [widget.text] }]))
   }
   const used = new Set([...shortcutIds, ...tiles.map(item => item.id), ...accountIds,
-    ...lists.flatMap(widget => [...widget.items.map(item => item.id), ...widget.tabIds]),
+    ...allLists.flatMap(widget => [...widget.items.map(item => item.id), ...(widget.tabIds ?? [])]),
     // 오른쪽 정보 카드(날씨·증시·순위)가 나온 구역은 "더 보기"에 같은 카드를 또 만들지 않는다.
     ...(meta.sections ?? []).filter(section => side.some(widget => section.actionIds.includes(widget.key)
       || section.actionIds.includes(widget.sectionKey))).flatMap(section => section.actionIds)])
-  const cards = [...extraCategories, ...easy.categories.filter(item => item.blocks?.length || item.inputs?.length
-    || item.groups.some(each => [...each.actions, ...each.tabs].some(action => !used.has(action.id))))]
+  const rest = easy.categories.map(item => ({ ...item, tabs: item.tabs.filter(tab => !used.has(tab.id)),
+    info: item.info.filter(info => !sideIds.has(info.section)),
+    groups: item.groups.map(each => ({ ...each, actions: each.actions.filter(action => !used.has(action.id)),
+      tabs: each.tabs.filter(tab => !used.has(tab.id)) })) }))
+  // 같은 이름을 먼저 합친 뒤 작은 카드와 중복을 제거한다.
+  const merged = new Map()
+  for (const item of [...extraCategories, ...rest]) {
+    const old = merged.get(item.title)
+    if (old) {
+      old.groups.push(...item.groups)
+      old.tabs.push(...item.tabs)
+      old.info.push(...item.info)
+      old.blocks.push(...(item.blocks ?? []))
+      old.inputs.push(...(item.inputs ?? []))
+    } else merged.set(item.title, { ...item, groups: [...item.groups], tabs: [...item.tabs], info: [...item.info],
+      blocks: [...(item.blocks ?? [])], inputs: [...(item.inputs ?? [])] })
+  }
+  const ids = new Set()
+  const links = new Set()
+  const identity = item => {
+    const href = item.href || meta.actionMemory?.[item.id]?.href
+    return href ? `${href}\n${(item.label ?? item.title ?? '').trim()}` : null
+  }
+  const remember = item => {
+    ids.add(item.id)
+    const key = identity(item)
+    if (key) links.add(key)
+  }
+  const duplicate = item => ids.has(item.id) || (identity(item) && links.has(identity(item)))
+  ;[...shortcuts, ...main[0].items, ...sideAccounts].forEach(remember)
+  // 주요 탭 기사 소유 카드를 먼저 처리해서 다른 카드로 새지 않게 한다.
+  const mainKey = `widget:${mainWidget.key}`
+  const ordered = [...merged.values()].sort((a, b) => Number(b.key === mainKey) - Number(a.key === mainKey))
+  let cards = []
+  for (const item of ordered) {
+    const tabs = item.tabs.filter(tab => {
+      if (duplicate(tab)) return false
+      remember(tab)
+      return true
+    })
+    const groups = item.groups.map((each, index) => ({ ...each, key: `${each.key}:${index}`,
+      actions: each.actions.filter(action => {
+        if (duplicate(action)) return false
+        remember(action)
+        return true
+      }), tabs: (each.tabs ?? []).filter(tab => {
+        if (duplicate(tab)) return false
+        remember(tab)
+        return true
+      }) }))
+    const entries = groups.flatMap(each => [...each.actions, ...each.tabs])
+    const count = tabs.length + entries.length + item.blocks.length + item.inputs.length
+    if (count < 3 && !item.info.length && !['내 계정', '다른 서비스'].includes(item.title)) continue
+    if (!count && !item.info.length) continue
+    cards.push({ ...item, tabs, groups, count: count || item.info.length,
+      preview: entries.slice(0, 3).map(action => action.label).join(' · ') || item.preview })
+  }
+  cards.sort((a, b) => Number(isInterested({ topic: b.topic, label: b.title.replace(/ 더 보기$/, '') })
+    || b.key === mainKey && mainTabs.some(tab => tab.interested))
+    - Number(isInterested({ topic: a.topic, label: a.title.replace(/ 더 보기$/, '') })
+    || a.key === mainKey && mainTabs.some(tab => tab.interested)) || b.count - a.count)
+  if (cards.length > 10) {
+    const rest = cards.slice(9)
+    cards = [...cards.slice(0, 9), { ...card('widget:rest', '그 밖의 것',
+      rest.flatMap(item => item.groups.map(group => ({ ...group, key: `${item.key}:${group.key}` }))), rest.flatMap(item => item.info)),
+      tabs: rest.flatMap(item => item.tabs), blocks: rest.flatMap(item => item.blocks), inputs: rest.flatMap(item => item.inputs) }]
+  }
   const toggle = numbered({ label: '더 보기' }, 'others', 'others')
   const others = { ...toggle, expanded: Boolean(expanded.others),
     labels: cards.map(item => item.title),
     cards: expanded.others ? cards.map(item => numbered(item, 'card', item.key)) : [],
     info: [] }
-  if (accounts.length) side.push({ key: 'accounts', kind: 'account', accounts: [],
-    note: `로그인·회원가입은 ${toggle.no}번 더 보기의 "내 계정"에 있어요` })
-  return { screen: 'widgets', search, shortcuts, main, side, others, numbers, extraCategories,
+  if (sideAccounts.length) side.push({ key: 'accounts', kind: 'account', accounts: sideAccounts,
+    note: accounts.length ? `다른 계정 메뉴는 ${toggle.no}번 더 보기의 "내 계정"에 있어요` : '' })
+  return { screen: 'widgets', search, shortcuts, main, side, others, numbers, extraCategories: cards,
     interestBar: interests ? { mode: interests.mode, labels } : { mode: null },
     hidden: easy.home.hiddenNote }
 }

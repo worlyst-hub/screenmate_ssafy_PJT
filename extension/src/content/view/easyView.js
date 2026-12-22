@@ -211,7 +211,28 @@ export function buildEasyView(model, meta, { screen = 'home', expanded = {} } = 
     categories.splice(categories.indexOf(singles[0]), 1, merged)
     for (const category of singles.slice(1)) categories.splice(categories.indexOf(category), 1)
   }
-  if (base.blocks.length) categories.push({ key: '페이지 글', title: '페이지 글', groups: [], tabs: [], info: [], blocks: base.blocks })
+  // 페이지 글: 링크 제목을 모은 점 목록은 번호 버튼(한 줄에 하나)으로 바꾸고, 내용 없이 제목만 남은 블록은 뺀다.
+  const pageActions = [...byId.values()].filter(action => !excluded.has(action.id) && Array.from(action.label ?? '').length >= 6)
+  const linkOf = text => pageActions.find(action => text === action.label || text.startsWith(`${action.label} `))
+  const pageGroups = []
+  const pageBlocks = []
+  for (const block of base.blocks) {
+    if (block.type === 'list') {
+      const linked = block.allItems.map(linkOf)
+      if (linked.filter(Boolean).length * 2 >= linked.length) {
+        const actions = [...new Map(linked.filter(Boolean).map(action => [action.id, action])).values()]
+        if (actions.length) pageGroups.push({ key: `page-links-${block.id}`, kind: 'articles', actions, tabs: [] })
+        continue
+      }
+    }
+    pageBlocks.push(block)
+  }
+  const isHeading = block => block?.type === 'heading'
+  const filled = pageBlocks.filter((block, i) => !isHeading(block) || (pageBlocks[i + 1] && !isHeading(pageBlocks[i + 1])))
+  // 마지막에 남은 "오늘 09:58 기준" 같은 짧은 글 한 줄만으로는 카드를 만들지 않는다.
+  const meaningful = filled.some(block => block.type !== 'heading' && (block.type !== 'paragraph' || Array.from(block.fullText).length >= 20))
+  if (pageGroups.length || meaningful) categories.push({ key: '페이지 글', title: '페이지 글', groups: pageGroups, tabs: [], info: [],
+    blocks: meaningful ? filled : [] })
   const inputs = base.inputs.filter(input => input.id !== base.search?.id)
   if (inputs.length) categories.push({ key: '입력칸', title: '입력칸', groups: [], tabs: [], info: [], inputs })
   const nav = model.nav.filter(item => !excluded.has(item.id)).map(item => byId.get(item.id))
@@ -234,13 +255,13 @@ export function buildEasyView(model, meta, { screen = 'home', expanded = {} } = 
   if (selected) {
     numbers.push({ no: 0, kind: 'back', target: 'home' })
     const tabs = selected.tabs.map(item => numbered(item, 'tab'))
-    let remaining = selected.groups.some(group => group.kind === 'articles') ? 6 : 9
+    let remaining = selected.groups.some(longGroup) ? 6 : 9
     let hiddenCount = 0
     const groups = selected.groups.map(group => {
       const shown = expanded[selected.key] ? group.actions : group.actions.slice(0, Math.max(0, remaining))
       remaining -= shown.length
       hiddenCount += group.actions.length - shown.length
-      return { ...group, actions: shown.map(item => numbered(item)) }
+      return { ...group, kind: longGroup(group) ? 'articles' : group.kind, actions: shown.map(item => numbered(item)) }
     })
     return { ...base, screen: 'detail', categories, numbers,
       detail: { ...selected, tabs, groups, hiddenCount,
@@ -257,6 +278,13 @@ export function buildEasyView(model, meta, { screen = 'home', expanded = {} } = 
         meta.hidden.ads > 0 ? `광고 ${meta.hidden.ads}개` : '',
         meta.hidden.controls > 0 ? `화면 도구 ${meta.hidden.controls}개` : '',
       ].filter(Boolean).join(', ').replace(/(.+)/, '$1는 숨겼어요') } }
+}
+
+// 기사·상품·글처럼 제목이 긴 묶음은 한 줄에 하나(ArticleList)로 그린다. 짧은 버튼만 여러 칸.
+export function longGroup(group) {
+  if (['articles', 'headline', 'product', 'feed'].includes(group.kind) || ['headline', 'product', 'feed'].includes(group.role)) return true
+  const labels = group.actions.map(action => Array.from(action.label ?? '').length)
+  return labels.length > 0 && labels.filter(length => length >= 15).length * 2 > labels.length
 }
 
 export function collectionSignature(model, meta) {

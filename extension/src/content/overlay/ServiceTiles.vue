@@ -19,7 +19,7 @@ const press = tile => tile.recommended ? emit('command', recommendedCommand(tile
           <SiteIcon :icon="tile.icon" />
         </span>
         <span class="sm-service-name"><span v-if="tile.recommended" aria-hidden="true">★ </span>{{ tile.label }}</span>
-        <span v-if="tile.recommended && tile.reason" class="sm-service-reason" aria-hidden="true">{{ tile.reason }}</span>
+        <span v-if="tile.recommended && tile.reason && tile.reason !== '화면 위쪽의 주요 버튼이에요'" class="sm-service-reason" aria-hidden="true">{{ tile.reason }}</span>
       </button>
     </div>
   </section>
