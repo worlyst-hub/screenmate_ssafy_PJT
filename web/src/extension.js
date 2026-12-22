@@ -19,7 +19,7 @@ export function notifyExtension(payload) {
         // 시간이 지난 콜백에서도 lastError를 읽어 Chrome 오류 로그를 남기지 않는다.
         const error = runtime.lastError
         finish(!error && response?.ok === true
-          ? { ok: true, signedIn: response.signedIn === true } : { ok: false })
+          ? { ok: true, signedIn: response.signedIn === true, version: response.version } : { ok: false })
       })
     } catch {
       finish({ ok: false })

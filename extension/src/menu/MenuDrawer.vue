@@ -363,7 +363,7 @@ async function search() {
   if (!refinedQuery.value.trim()) return
   searching.value = true
   searchResults.value = null
-  searchStatus.value = '네이버에서 검색하고 있어요.'
+  searchStatus.value = '다음에서 검색하고 있어요.'
   try {
     const result = await sendMessage(MESSAGE_TYPES.SPEECH_TEXT, { query: refinedQuery.value })
     if (current !== searchRevision) return
@@ -729,8 +729,8 @@ onUnmounted(() => document.removeEventListener('DOMContentLoaded', readIntro))
             </div>
           </div>
           <p v-if="searchStatus" role="status">{{ searchStatus }}</p>
-          <section v-if="searchResults?.items.length" aria-label="네이버 검색 결과">
-            <h3>{{ searchResults.provider === 'link' ? '네이버 검색 바로가기' : '네이버 검색 결과' }}</h3>
+          <section v-if="searchResults?.items.length" aria-label="다음 검색 결과">
+            <h3>{{ searchResults.provider === 'link' ? '다음 검색 바로가기' : '다음 검색 결과' }}</h3>
             <ol>
               <li v-for="item in searchResults.items" :key="item.url">
                 <a :href="item.url" target="_blank" rel="noopener noreferrer">{{ item.title }}</a>

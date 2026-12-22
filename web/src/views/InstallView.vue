@@ -1,12 +1,29 @@
 <script setup>
 import { ref } from 'vue'
+import { notifyExtension, connectExtension } from '../extension.js'
+import { version } from '../../../extension/public/manifest.json'
 import AccountPage from '../components/AccountPage.vue'
 const deployed = import.meta.env.VITE_SITE_BUILD === "true"
 const message = ref(''), copyFailed = ref(false)
+const folder = deployed ? 'ScreenMate-' + version : 'dist'
+const connection = ref('')
+async function checkExtension() {
+  connection.value = '확장 프로그램을 확인하고 있어요.'
+  const result = await notifyExtension({ checkVersion: true })
+  if (!result.version) {
+    connection.value = '배포용 확장 프로그램을 확인하지 못했어요. 같은 Chrome 프로필에서 ' + folder + ' 폴더를 불러온 뒤 이 페이지를 새로고침해 주세요.'
+    return
+  }
+  const token = localStorage.getItem('sm_token')
+  const prefix = '연결된 버전 ' + result.version + '. '
+  if (!token) { connection.value = prefix + '이 사이트에서 로그인해 주세요.'; return }
+  const sync = await connectExtension(token)
+  connection.value = prefix + (sync.signedIn ? '로그인이 연결됐어요. 다음 탭을 새로고침해 주세요.' : '로그인 연결을 확인하지 못했어요. 잠시 후 다시 확인해 주세요.')
+}
 const steps = [
-  { title: '확장 프로그램 파일 받기', text: '받은 dist 폴더를 컴퓨터에 보관해 주세요. 압축 파일이면 먼저 압축을 풀어 주세요.' },
+  { title: '확장 프로그램 파일 받기', text: '받은 ' + folder + ' 폴더를 컴퓨터에 보관해 주세요. 압축 파일이면 먼저 압축을 풀어 주세요.' },
   { title: '개발자 모드 켜기', text: 'Chrome 주소창에 아래 주소를 넣고, 오른쪽 위 “개발자 모드”를 켜 주세요.', address: 'chrome://extensions' },
-  { title: 'dist 폴더 선택하기', text: '“압축해제된 확장 프로그램을 로드합니다”를 누르고, 받은 폴더 안의 dist 폴더를 선택해 주세요.' },
+  { title: folder + ' 폴더 선택하기', text: '“압축해제된 확장 프로그램을 로드합니다”를 누르고, manifest.json이 들어 있는 ' + folder + ' 폴더를 선택해 주세요.' },
   { title: '주소창 옆에 고정하기', text: '주소창 옆 퍼즐 모양을 누르고 ScreenMate 옆의 핀을 눌러 고정해 주세요.' },
   { title: '이 사이트에서 로그인하기', text: '계정이 없다면 회원가입한 뒤 글자 크기와 메뉴를 골라 주세요.' },
   { title: '쉬운 화면 열기', text: '이용하려는 사이트를 열고 Alt+S를 눌러 보세요. 다시 누르면 쉬운 화면을 닫아요.' },
@@ -29,7 +46,9 @@ async function copyAddress(address) {
   <AccountPage>
     <h1>설치·사용 안내</h1>
     <p>지금은 Chrome 웹 스토어에 등록하기 전이에요. 압축을 푼 파일을 개발자 모드로 설치해 주세요.</p>
-    <a v-if="deployed" class="btn btn-outline-dark me-2 mb-4" href="/ScreenMate.zip" download>Chrome 확장 프로그램 받기</a>
+    <a v-if="deployed" class="btn btn-outline-dark me-2 mb-4" :href="'/' + folder + '.zip'" download>Chrome 확장 프로그램 {{ version }} 받기</a>
+    <button v-if="deployed" class="btn btn-outline-dark me-2 mb-4" @click="checkExtension">설치 버전과 로그인 확인</button>
+    <p v-if="connection" role="status">{{ connection }}</p>
     <a href="#install-step-1" class="btn btn-primary mb-4" aria-label="설치하러 가기 첫 단계로 이동">설치하러 가기</a>
     <p v-if="message" :role="copyFailed ? 'alert' : 'status'" class="alert alert-info">{{ message }}</p>
     <ol class="list-unstyled d-grid gap-4">

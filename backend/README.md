@@ -73,7 +73,7 @@ PC 요청은 로그인 토큰을 사용합니다. AI·음성·검색 API는 사�
 | POST | /api/answers/ | text 최대 1,000자, 한국어 질문 |
 | POST | /api/transcriptions/ | audio 필드에 16kHz 모노 16비트 WAV, 최대 16초 |
 | POST | /api/speech/ | text를 음성으로 변환 |
-| GET | /api/search/?query=검색어 | 키가 없으면 네이버 검색 링크 반환 |
+| GET | /api/search/?query=검색어 | 기본은 다음 검색 링크, provider=naver 요청 시 키가 있으면 네이버 API 사용 |
 | POST | /api/voice-sessions/ | PC에서 연결 생성 |
 | PATCH | /api/voice-sessions/{code}/ | 휴대폰에서 1회 연결 |
 | POST | /api/voice-sessions/{id}/utterances/ | 휴대폰 토큰과 text 또는 audio 전송 |

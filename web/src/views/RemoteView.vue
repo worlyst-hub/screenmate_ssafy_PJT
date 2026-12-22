@@ -378,7 +378,7 @@ onUnmounted(() => {
         <label for="phone-search">궁금한 내용을 입력하거나 말해 주세요</label>
         <input id="phone-search" v-model="query" maxlength="1000" required>
         <button type="submit" :disabled="answering">{{ answering ? '답변을 만들고 있어요' : 'AI에게 질문하기' }}</button>
-        <button type="button" @click="search">네이버에서 검색</button>
+        <button type="button" @click="search">다음에서 검색</button>
       </form>
       <p v-if="answer" role="status" class="answer">{{ answer }}</p>
       <p v-if="answerError" role="status">{{ answerError }}</p>

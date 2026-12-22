@@ -15,13 +15,17 @@ from lexicon.models import EasyTerm
 # Render supplies the public hostname at runtime. Only the validated origin goes into the ZIP.
 template = settings.BASE_DIR.parent / "extension-template"
 if template.is_dir():
-    with ZipFile(settings.WEB_DIST / "ScreenMate.zip", "w", ZIP_DEFLATED) as package:
+    import json
+    version = json.loads((template / "manifest.json").read_text())["version"]
+    archive = settings.WEB_DIST / f"ScreenMate-{version}.zip"
+    with ZipFile(archive, "w", ZIP_DEFLATED) as package:
         for file in template.rglob("*"):
             if file.is_file():
                 data = file.read_bytes()
                 if file.suffix in {".js", ".json"}:
                     data = data.replace(b"https://screenmate-build.invalid", os.environ["SCREENMATE_WEB_ORIGIN"].encode())
-                package.writestr("dist/" + file.relative_to(template).as_posix(), data)
+                package.writestr(f"ScreenMate-{version}/" + file.relative_to(template).as_posix(), data)
+    (settings.WEB_DIST / "ScreenMate.zip").write_bytes(archive.read_bytes())
 
 with connection.cursor() as cursor:
     cursor.execute("CREATE SCHEMA IF NOT EXISTS screenmate")

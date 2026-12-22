@@ -28,11 +28,11 @@ class SearchView(AssistView):
         client_id = os.environ.get("NAVER_CLIENT_ID", "").strip()
         secret = os.environ.get("NAVER_CLIENT_SECRET", "").strip()
         query = mask_sensitive(params.validated_data["query"])
-        if not client_id or not secret:
-            url = "https://search.naver.com/search.naver?" + urlencode({"query": query})
+        if request.query_params.get("provider") != "naver" or not client_id or not secret:
+            url = "https://search.daum.net/search?" + urlencode({"q": query})
             return Response({"provider": "link", "query": query, "items": [{
-                "title": "네이버에서 검색 결과 열기", "url": url,
-                "description": "링크를 누르면 검색어가 네이버로 전달돼요.",
+                "title": "다음에서 검색 결과 열기", "url": url,
+                "description": "링크를 누르면 검색어가 다음으로 전달돼요.",
             }]})
         try:
             upstream = requests.get(

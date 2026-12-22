@@ -209,7 +209,7 @@ async function executeCommand(command, confirmed = false, wasRecommended = isRec
   if (stableCommand.action === 'SEARCH' && !stableCommand.input) {
     const input = currentModel?.inputs.find(item =>
       item.kind === 'search' && !item.sensitive && item.id === currentMeta?.searchInputId)
-    if (!input) return { ok: false, message: '이 페이지에서 검색창을 찾지 못했어요. 네이버 검색을 이용해 주세요.', command }
+    if (!input) return { ok: false, message: '이 페이지에서 검색창을 찾지 못했어요. 다음 검색을 이용해 주세요.', command }
     stableCommand.input = input.id
   }
   const selectedTab = currentMeta?.widgets?.some(widget => widget.tabIds?.includes(stableCommand.target))
