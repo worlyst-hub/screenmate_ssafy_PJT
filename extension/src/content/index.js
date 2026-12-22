@@ -8,17 +8,17 @@ import {
 } from './mount.js'
 import { runCommand } from './executor.js'
 import { collectPage } from './collect/index.js'
-import { observePage } from './collect/observe.js'
+import { preloadTabs, withActionMemory, cacheSelectedTabs } from './preload.js'
 import { mountMenu } from '../menu/index.js'
 import { MESSAGE_TYPES, createMessage, receiveMessage } from '../shared/messages.js'
 import { validatePageModel } from '../shared/schema.js'
-import { collectionSignature } from './view/easyView.js'
 import { getLabel } from './collect/label.js'
 import { createRecommendationClient, actionLogPayload, isRecommendedCommand, resolveRecommendedNumber } from './recommend.js'
 
-let stopObserving = null
 let collectionVersion = 0
-let previousSignature = ''
+let preloadController = null
+let preloadTask = Promise.resolve()
+let commandTimer = null
 let previousAddress = ''
 let addressTimer = null
 let interests = null
@@ -29,14 +29,11 @@ let overlayControls = null
 let currentModel = null
 let currentMeta = null
 const recommendations = createRecommendationClient()
-let attributeObserver = null
-let attributeTimer = null
 const storage = globalThis.chrome?.storage
 storage?.onChanged?.addListener((changes, area) => {
   if (area !== 'local') return
   if (changes.sm_token) {
     recommendations.clear()
-    if (isOverlayOpen()) void refreshOverlay()
   }
   if (changes.sm_settings) {
     settingsVersion += 1
@@ -46,7 +43,6 @@ storage?.onChanged?.addListener((changes, area) => {
   if (changes.sm_interests) {
     interestsVersion += 1
     interests = changes.sm_interests.newValue ?? null
-    if (isOverlayOpen()) void refreshOverlay()
   }
 })
 const initialInterestsVersion = interestsVersion
@@ -59,12 +55,30 @@ const preferencesReady = storage?.local?.get(['sm_interests', 'sm_settings']).th
   }
 }).catch(() => {}) ?? Promise.resolve()
 
-async function refreshOverlay() {
+async function refreshOverlay({ preload = true, selectedTab = null } = {}) {
+  if (!isOverlayOpen()) return
   const version = ++collectionVersion
+  preloadController?.abort()
+  const previousTask = preloadTask
+  const controller = new AbortController()
+  preloadController = controller
+  const address = location.href
+  if (previousAddress !== address) { currentModel = null; currentMeta = null; recommendations.clear() }
+  previousAddress = address
+  clearTimeout(commandTimer)
+  if (preload) updateOverlay(undefined)
+  const active = () => isOverlayOpen() && version === collectionVersion && location.href === address
+  let finish
+  preloadTask = new Promise(resolve => { finish = resolve })
   try {
+    await previousTask
     await preferencesReady
-    const { model, meta } = await collectPage()
-    if (!isOverlayOpen() || version !== collectionVersion) return
+    if (!active()) return
+    let page = await collectPage()
+    if (!active()) return
+    page = preload ? await preloadTabs(page, { signal: controller.signal }) : cacheSelectedTabs(page, currentMeta ?? {})
+    if (!active()) return
+    const { model, meta } = page
     if (!validatePageModel(model).ok) {
       throw new Error('페이지 수집 결과 형식이 올바르지 않습니다')
     }
@@ -72,53 +86,40 @@ async function refreshOverlay() {
     currentMeta = meta
     meta.pageUrl = location.href
     meta.interests = interests
+    meta.revision = version
+    meta.preferredTab = selectedTab
     void recommendations.refresh(model, meta)
-    const signature = collectionSignature(model, meta)
-    if (signature === previousSignature && previousAddress === location.href) return
-    previousSignature = signature
-    previousAddress = location.href
     updateOverlay({ model, meta })
   } catch {
-    if (!isOverlayOpen() || version !== collectionVersion) return
+    if (!active()) return
     updateOverlay(null)
     currentModel = null
     currentMeta = null
     recommendations.clear()
-    previousSignature = ''
     // 오류 객체에는 원본 페이지 내용이 들어 있을 수 있어 기록하지 않는다.
     console.warn('[ScreenMate] 페이지를 읽지 못했습니다')
+  } finally {
+    finish()
   }
 }
 
 function openOverlay() {
   if (isOverlayOpen()) return
   mountOverlay(undefined, closeOverlay, ctx.runCommand, settings)
-  previousSignature = ''
   previousAddress = location.href
   addressTimer = setInterval(() => {
     if (previousAddress !== location.href) void refreshOverlay()
   }, 500)
-  stopObserving = observePage(document, refreshOverlay)
-  // 기존 감시기는 자식·텍스트 변경을 맡고, 탭·팝업의 속성 변경은 여기서 보완한다.
-  attributeObserver = new MutationObserver(records => {
-    if (!records.some(record => !record.target.closest('#screenmate-root'))) return
-    clearTimeout(attributeTimer)
-    attributeTimer = setTimeout(refreshOverlay, 500)
-  })
-  attributeObserver.observe(document.documentElement, { subtree: true, attributes: true,
-    attributeFilter: ['hidden', 'class', 'style', 'aria-hidden', 'aria-selected', 'aria-expanded', 'disabled'] })
+  // 원래 페이지의 자동 탭 전환·광고 갱신은 열린 쉬운 화면을 바꾸지 않는다.
   void refreshOverlay()
 }
 
 function closeOverlay() {
   collectionVersion += 1
-  stopObserving?.()
-  stopObserving = null
+  preloadController?.abort()
   clearInterval(addressTimer)
   addressTimer = null
-  attributeObserver?.disconnect()
-  attributeObserver = null
-  clearTimeout(attributeTimer)
+  clearTimeout(commandTimer)
   currentModel = null
   currentMeta = null
   recommendations.clear()
@@ -138,6 +139,7 @@ const ctx = {
   backToHome: () => overlayControls?.backToHome(),
   zoom: direction => overlayControls?.zoom(direction),
   refresh: refreshOverlay,
+  getActionMemory: id => currentMeta?.actionMemory?.[id],
   getInput: id => currentModel?.inputs.find(input => input.id === id),
   getScrollContainer: () => createHost().overlay,
   toggleOverlay,
@@ -148,12 +150,13 @@ ctx.runCommand.connect = controls => {
   overlayControls = controls
   return () => { if (overlayControls === controls) overlayControls = null }
 }
+ctx.runCommand.refresh = () => refreshOverlay()
 
-async function executeCommand(command, confirmed = false, wasRecommended = isRecommendedCommand(command)) {
+async function executeCommand(command, confirmed = false, wasRecommended = isRecommendedCommand(command), confirmGuard = null) {
   const stableCommand = { ...command }
   if (['SEARCH', 'OPEN'].includes(command?.action) && (!currentModel || !isOverlayOpen())) {
     try {
-      const page = await collectPage()
+      const page = withActionMemory(await collectPage())
       currentModel = page.model
       currentMeta = page.meta
     } catch {
@@ -173,11 +176,26 @@ async function executeCommand(command, confirmed = false, wasRecommended = isRec
       return result
     }
   }
+  const selectedTab = currentMeta?.widgets?.some(widget => widget.tabIds?.includes(stableCommand.target))
+    ? stableCommand.target : null
   // 클릭이 페이지를 이동시키거나 DOM을 바꾸기 전에 기록에 필요한 정보만 보관한다.
   const log = actionLogPayload(stableCommand, currentModel, currentMeta, document, location, wasRecommended)
-  const result = await runCommand(stableCommand, { ...ctx, confirmed })
+  const result = await runCommand(stableCommand, { ...ctx, confirmed, confirmGuard })
   recommendations.log(log, result)
   if (result.needsConfirm) {
+    if (result.confirmGuard) {
+      const guard = result.confirmGuard
+      openOverlay()
+      overlayControls?.showResult(result, async () => {
+        if (!guard()) {
+          await refreshOverlay()
+          overlayControls?.showResult({ ok: false, message: '화면이 바뀌었어요. 다시 선택해 주세요' })
+          return
+        }
+        await executeCommand(stableCommand, true, wasRecommended, guard)
+      })
+      return result
+    }
     const id = stableCommand.target ?? stableCommand.input
     const element = [...document.querySelectorAll('[data-sm-id]')].find(el => el.dataset.smId === id)
     const address = location.href
@@ -203,6 +221,14 @@ async function executeCommand(command, confirmed = false, wasRecommended = isRec
       await executeCommand(stableCommand, true, wasRecommended)
     })
   } else overlayControls?.showResult(result)
+  if (result.ok && isOverlayOpen() && ['OPEN', 'SEARCH', 'BACK'].includes(stableCommand.action)) {
+    clearTimeout(commandTimer)
+    const address = location.href
+    commandTimer = setTimeout(() => {
+      if (location.href === address && previousAddress === address) void refreshOverlay({ preload: false, selectedTab })
+      else void refreshOverlay()
+    }, 500)
+  }
   return result
 }
 const { menu } = createHost()

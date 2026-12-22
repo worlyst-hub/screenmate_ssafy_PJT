@@ -4,7 +4,7 @@ defineProps({
   siteAddress: { type: String, default: '' },
   scale: { type: Number, required: true },
 })
-defineEmits(['resize', 'read', 'close'])
+defineEmits(['resize', 'refresh', 'read', 'close'])
 </script>
 
 <template>
@@ -20,6 +20,7 @@ defineEmits(['resize', 'read', 'close'])
       <button type="button" aria-label="글자 키우기" :disabled="scale >= 2" @click="$emit('resize', 0.1)">
         가+
       </button>
+      <button type="button" aria-label="새로 고침" @click="$emit('refresh')">새로 고침</button>
       <button type="button" aria-label="페이지 읽어 주기" @click="$emit('read')">
         읽어 주기
       </button>

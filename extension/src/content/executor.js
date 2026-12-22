@@ -4,6 +4,37 @@ import { isVisible } from './collect/visible.js'
 import { getLabel, readVisibleText } from './collect/label.js'
 import { maskText } from './collect/mask.js'
 import { needsConfirm } from './confirm.js'
+import { ownHeading } from './collect/sections.js'
+
+// 화면용 기억과 재탐색에서 같은 구역 제목 판정을 쓴다. 입력값은 읽지 않는다.
+export function actionSection(el) {
+  for (let box = el?.parentElement; box && !box.matches('body, html'); box = box.parentElement) {
+    const heading = ownHeading(box, { isVisible })
+    const title = heading ? readVisibleText(heading) : box.getAttribute('aria-label') || box.getAttribute('title')
+    if (title) return maskText(title).replace(/\s+/g, ' ').trim().slice(0, 80)
+  }
+  return ''
+}
+
+const usableAction = el => el && isVisible(el) && !el.matches(':disabled, [disabled]')
+  && !el.closest('#screenmate-root, [inert], [aria-disabled="true"]')
+
+export function resolveActionTarget(id, doc, memory) {
+  const original = [...doc.querySelectorAll('[data-sm-id]')].find(el => el.dataset.smId === id)
+  if (usableAction(original)) return { el: original, memory: null }
+  if (!memory) return null
+  const candidates = [...doc.querySelectorAll('a[href], button, [role="link"], [role="button"]')].filter(usableAction)
+  const sameHref = memory.href && candidates.find(el => el.matches('a[href]') && el.href === memory.href)
+  if (sameHref) return { el: sameHref, memory }
+  const sameLabel = candidates.filter(el => maskText(getLabel(el)) === memory.label
+    && (!memory.section || actionSection(el) === memory.section))
+  if (sameLabel.length === 1) return { el: sameLabel[0], memory }
+  try {
+    const url = new URL(memory.href)
+    if (['http:', 'https:'].includes(url.protocol)) return { href: url.href, memory }
+  } catch { /* 주소가 없거나 올바르지 않으면 다시 읽기를 안내한다. */ }
+  return null
+}
 
 export function isSensitiveInput(el) {
   const autocomplete = el.getAttribute('autocomplete') ?? ''
@@ -38,8 +69,35 @@ export async function runCommand(command, ctx = {}) {
     }
     console.info('[ScreenMate] 실행', command.action, /^[a-z]\d+$/i.test(id ?? '') ? id : '')
     if (command.action === 'OPEN' || command.action === 'READ') {
-      const el = find(id)
-      if (!usable(el)) return await missing()
+      if (ctx.confirmed && ctx.confirmGuard && !ctx.confirmGuard()) return await missing()
+      const memory = ctx.getActionMemory?.(id) ?? ctx.actionMemory?.[id]
+      const target = resolveActionTarget(id, doc, memory)
+      if (!target) return await missing()
+      const { el } = target
+      // 주소 이동도 기억한 이름으로 확인한다. 현재 요소의 위험 이름 역시 확인한다.
+      const remembered = doc.createElement(memory?.href ? 'a' : 'button')
+      if (memory?.href) remembered.setAttribute('href', memory.href)
+      remembered.textContent = memory?.label ?? ''
+      if (!ctx.confirmed && (command.action === 'OPEN' || target.href)
+        && (el && needsConfirm(el, getLabel(el)) || memory && needsConfirm(remembered, memory.label))) {
+        const pending = result(false, `"${memory?.label || getLabel(el) || '이 버튼'}"를 누를까요?`, { needsConfirm: true })
+        const address = doc.location.href
+        const fingerprint = node => node && [getLabel(node), node.getAttribute('href'), node.getAttribute('type'),
+          node.form?.getAttribute('action'), node.form?.getAttribute('method')].join('|')
+        const identity = fingerprint(el)
+        const form = el?.form
+        Object.defineProperty(pending, 'confirmGuard', { value: () => {
+          const next = resolveActionTarget(id, doc, ctx.getActionMemory?.(id) ?? ctx.actionMemory?.[id])
+          return doc.location.href === address && next?.el === el && next?.href === target.href
+            && fingerprint(el) === identity && el?.form === form
+        } })
+        return pending
+      }
+      if (target.href && command.action === 'READ') return await missing()
+      if (target.href) {
+        (ctx.location ?? win.location).assign(target.href)
+        return result(true, '선택한 주소로 이동할게요')
+      }
       if (command.action === 'READ') {
         if (el.matches('input, textarea, select') && isSensitiveInput(el)) return result(false, '이 칸은 직접 확인해 주세요')
         const text = maskText(readVisibleText(el))
@@ -47,8 +105,6 @@ export async function runCommand(command, ctx = {}) {
         await (ctx.sendMessage ?? sendMessage)(MESSAGE_TYPES.SPEAK, { text })
         return result(true, '글자를 읽어 드릴게요')
       }
-      const pending = confirm(el)
-      if (pending) return pending
       el.scrollIntoView?.({ block: 'center', behavior: 'auto' })
       el.click()
       return result(true, '버튼을 눌렀어요')

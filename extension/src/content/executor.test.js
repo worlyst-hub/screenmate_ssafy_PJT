@@ -173,3 +173,48 @@ test('폼 안의 검색 버튼이 아이콘뿐이라 안 보여도 폼을 제출
   assert.equal(submits, 1)
   assert.equal(ctx.doc.querySelector('input').value, '날씨')
 })
+
+test('T-29 사라진 버튼은 같은 주소 → 같은 글자·구역 → 기억한 https 주소 순서로 다시 찾는다', async t => {
+  const ctx = setup(t, '<section><h2>증시</h2><a href="https://example.test/stock/dow">다우존스 49,799</a></section>'
+    + '<section><h2>서비스</h2><button type="button">지도</button></section>')
+  const clicks = []
+  ctx.doc.addEventListener('click', event => { event.preventDefault(); clicks.push(event.target.textContent) })
+  const assigned = []
+  ctx.location = { assign: href => assigned.push(href) }
+  ctx.actionMemory = {
+    gone1: { label: '코스피 5,197', href: 'https://example.test/stock/dow', section: '증시' },
+    gone2: { label: '지도', href: '', section: '서비스' },
+    gone3: { label: '사라진 기사', href: 'https://example.test/story/7', section: '뉴스' },
+    gone4: { label: '위험 주소', href: 'javascript:alert(1)', section: '' },
+  }
+  assert.equal((await runCommand({ action: 'OPEN', target: 'gone1' }, ctx)).ok, true)
+  assert.equal((await runCommand({ action: 'OPEN', target: 'gone2' }, ctx)).ok, true)
+  assert.deepEqual(clicks, ['다우존스 49,799', '지도'])
+  assert.equal((await runCommand({ action: 'OPEN', target: 'gone3' }, ctx)).ok, true)
+  assert.deepEqual(assigned, ['https://example.test/story/7'])
+  const blocked = await runCommand({ action: 'OPEN', target: 'gone4' }, ctx)
+  assert.equal(blocked.ok, false)
+  assert.match(blocked.message, /찾지 못했어요/)
+  assert.deepEqual(assigned, ['https://example.test/story/7'], 'javascript: 주소로는 이동하지 않는다')
+  const unknown = await runCommand({ action: 'OPEN', target: 'gone5' }, ctx)
+  assert.equal(unknown.ok, false)
+})
+
+test('T-29 다시 찾은 버튼·주소 이동도 결제 같은 위험 글자면 확인 카드를 거친다', async t => {
+  const ctx = setup(t, '<button type="button">결제하기</button>')
+  let clicks = 0
+  ctx.doc.querySelector('button').onclick = () => clicks++
+  const assigned = []
+  ctx.location = { assign: href => assigned.push(href) }
+  ctx.actionMemory = {
+    pay: { label: '결제하기', href: '', section: '' },
+    payLink: { label: '결제하기', href: 'https://example.test/pay', section: '' },
+  }
+  const pending = await runCommand({ action: 'OPEN', target: 'pay' }, ctx)
+  assert.equal(pending.needsConfirm, true)
+  assert.equal(clicks, 0)
+  ctx.doc.querySelector('button').remove()
+  const link = await runCommand({ action: 'OPEN', target: 'payLink' }, ctx)
+  assert.equal(link.needsConfirm, true)
+  assert.deepEqual(assigned, [])
+})
