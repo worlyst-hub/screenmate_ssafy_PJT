@@ -1,4 +1,4 @@
-import { createApp, h, shallowRef } from 'vue'
+import { createApp, h, nextTick, shallowRef } from 'vue'
 import OverlayApp from './overlay/OverlayApp.vue'
 import { styles } from './overlay/styles.js'
 
@@ -6,6 +6,38 @@ let app = null
 const currentPage = shallowRef(undefined)
 const currentSettings = shallowRef(null)
 let previousFocus = null
+let stopFocusTrap = null
+
+// 쉬운 화면에서 처음 받을 곳: 검색창이 있으면 검색창, 없으면 쉬운 화면 자체
+function focusInside(host) {
+  const shadow = host.shadowRoot
+  const target = shadow.querySelector('.sm-overlay .sm-page-search input') ?? shadow.querySelector('.sm-overlay')
+  target?.focus({ preventScroll: true })
+}
+
+// 열려 있는 동안 원래 페이지(예: 다음 검색창 자동 포커스)가 포커스를 가져가면 쉬운 화면으로 되돌리고,
+// 쉬운 화면 안에서 누른 키가 원래 페이지의 단축키로 전달되지 않게 막는다.
+function trapFocus(host) {
+  const onFocus = event => {
+    if (!app || host.contains(event.target) || event.target === host) return
+    focusInside(host)
+  }
+  const stopKeys = event => event.stopPropagation()
+  document.addEventListener('focusin', onFocus, true)
+  for (const type of ['keydown', 'keypress', 'keyup']) host.addEventListener(type, stopKeys)
+  return () => {
+    document.removeEventListener('focusin', onFocus, true)
+    for (const type of ['keydown', 'keypress', 'keyup']) host.removeEventListener(type, stopKeys)
+  }
+}
+
+// 화면이 새로 그려진 뒤 포커스가 쉬운 화면 밖이거나 쉬운 화면 틀에만 있으면 검색창으로 옮긴다.
+function settleFocus() {
+  const host = document.getElementById('screenmate-root')
+  if (!app || !host) return
+  const active = host.shadowRoot.activeElement
+  if (document.activeElement !== host || !active || active.classList.contains('sm-overlay')) focusInside(host)
+}
 
 export function createHost() {
   let host = document.getElementById('screenmate-root')
@@ -54,11 +86,15 @@ export function openOverlay(page, onClose = closeOverlay, runCommand, settings =
     }),
   })
   app.mount(overlay)
+  stopFocusTrap = trapFocus(document.getElementById('screenmate-root'))
   overlay.focus()
+  void nextTick(settleFocus)
 }
 
 export function updateOverlay(page) {
-  if (app) currentPage.value = page
+  if (!app) return
+  currentPage.value = page
+  void nextTick(settleFocus)
 }
 
 export function updateOverlaySettings(settings) {
@@ -67,6 +103,8 @@ export function updateOverlaySettings(settings) {
 
 export function closeOverlay() {
   if (!app) return
+  stopFocusTrap?.()
+  stopFocusTrap = null
   app.unmount()
   app = null
   currentPage.value = undefined
