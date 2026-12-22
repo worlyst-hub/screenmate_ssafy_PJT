@@ -15,6 +15,7 @@ async function summarize(page) {
   const { title, blocks, content_hash } = page
   const response = await postAssist('/summaries/', { title, blocks, content_hash, source: 'current-tab' })
   if (response.status === 400) return { error: '요약할 본문을 찾지 못했어요. 읽을 문장을 선택한 뒤 다시 시도해 주세요.' }
+  if ([401, 403].includes(response.status)) return { error: 'ScreenMate 웹에서 로그인해 주세요.' }
   if (!response.ok) return { error: '요약 서버에 연결할 수 없어요.' }
   return { data: await response.json() }
 }
@@ -44,7 +45,10 @@ async function speak(payload) {
   }
   const text = payload?.text
   if (typeof text !== 'string' || !text.trim() || text.length > 1000) return { ok: false }
-  try {
+  const saved = await chrome.storage.local.get('sm_settings').catch(() => ({}))
+  const rate = Math.max(0.5, Math.min(2, Number(saved.sm_settings?.tts_rate) || 1))
+  if (current !== speechRevision) return { cancelled: true }
+  if (!payload.localOnly) try {
     const response = await postAssist('/speech/', { text })
     if (!response.ok || !response.headers.get('Content-Type')?.startsWith('audio/mpeg')) {
       throw new Error('신경망 음성을 받을 수 없어요.')
@@ -54,17 +58,17 @@ async function speak(payload) {
     for (const byte of bytes) binary += String.fromCharCode(byte)
     await ensureOffscreen()
     if (current !== speechRevision) return { cancelled: true }
-    const result = await sendMessage(MESSAGE_TYPES.SPEAK, { offscreen: true, audio: btoa(binary) })
+    const result = await sendMessage(MESSAGE_TYPES.SPEAK, { offscreen: true, audio: btoa(binary), rate })
     if (result?.ok || result?.cancelled) return result
   } catch {
     // 온라인 음성 연결이 끊기면 Chrome 음성으로 이어서 읽는다.
   }
   if (current !== speechRevision) return { cancelled: true }
-  const voice = (await chrome.tts.getVoices()).find(({ lang }) => /^ko(?:[-_]|$)/i.test(lang ?? ''))
+  const voice = (await chrome.tts.getVoices()).find(({ lang, remote }) => (!payload.localOnly || remote === false) && /^ko(?:[-_]|$)/i.test(lang ?? ''))
   if (!voice || current !== speechRevision) return { ok: false }
   return new Promise(resolve => {
     chrome.tts.speak(text, {
-      voiceName: voice.voiceName, lang: 'ko-KR',
+      rate, voiceName: voice.voiceName, lang: 'ko-KR',
       onEvent({ type }) {
         if (['end', 'error', 'interrupted', 'cancelled'].includes(type)) resolve({ ok: type === 'end', fallback: true })
       },
@@ -77,6 +81,15 @@ async function voiceSearch(payload, sender) {
     const url = chrome.runtime.getURL(microphonePath) + '?tab=' + sender.tab.id
     await chrome.tabs.create({ url, openerTabId: sender.tab.id })
     return { ok: true }
+  }
+  if (payload?.recordAction) {
+    const response = await postAssist('/users/me/voice-commands/', { action: payload.recordAction })
+    return { ok: response.ok }
+  }
+  if (typeof payload?.interpret === 'string') {
+    const response = await postAssist('/voice-commands/', { text: payload.interpret })
+    const result = await response.json()
+    return response.ok ? { data: result } : { error: result.detail || '명령을 알아듣지 못했어요.' }
   }
   if (typeof payload?.refine === 'string') {
     const text = payload.refine.trim().slice(0, 300)
@@ -99,15 +112,20 @@ async function voiceSearch(payload, sender) {
   }
   const microphone = chrome.runtime.getURL(microphonePath)
   if (!sender.url?.startsWith(microphone + '?') || !Number.isInteger(payload?.sourceTab) ||
-      typeof payload?.wav !== 'string' || payload.wav.length > 700000) return { ok: false }
-
-  const bytes = Uint8Array.from(atob(payload.wav), character => character.charCodeAt(0))
-  const form = new FormData()
-  form.append('audio', new Blob([bytes], { type: 'audio/wav' }), 'speech.wav')
-  const response = await assistRequest('/transcriptions/', { method: 'POST', body: form })
-  const result = await response.json()
-  if (!response.ok) return { error: result.detail ?? '음성을 인식하지 못했어요.' }
-  const delivery = await sendToTab(payload.sourceTab, MESSAGE_TYPES.SPEECH_TEXT, { transcript: result.transcript })
+      sender.tab?.openerTabId !== payload.sourceTab) return { ok: false }
+  let transcript = payload.localText
+  if (transcript === undefined) {
+    if (typeof payload.wav !== 'string' || payload.wav.length > 700000) return { ok: false }
+    const bytes = Uint8Array.from(atob(payload.wav), character => character.charCodeAt(0))
+    const form = new FormData()
+    form.append('audio', new Blob([bytes], { type: 'audio/wav' }), 'speech.wav')
+    const response = await assistRequest('/transcriptions/', { method: 'POST', body: form })
+    const result = await response.json()
+    if (!response.ok) return { error: result.detail ?? '음성을 인식하지 못했어요.' }
+    transcript = result.transcript
+  }
+  if (typeof transcript !== 'string' || !transcript.trim() || transcript.length > 300) return { ok: false }
+  const delivery = await sendToTab(payload.sourceTab, MESSAGE_TYPES.SPEECH_TEXT, { transcript })
   if (!delivery?.ok) return { error: '원래 페이지에서 ScreenMate 메뉴를 다시 열어 주세요.' }
   await chrome.tabs.update(payload.sourceTab, { active: true })
   return { ok: true }
@@ -144,3 +162,23 @@ chrome.commands.onCommand.addListener(async (command) => {
     // 확장 프로그램이 접근할 수 없는 탭에는 content script가 없다.
   }
 })
+
+receiveMessage(({ payload }, sender, reply) => {
+  const tab = sender.tab?.id
+  if (!Number.isInteger(tab) || sender.frameId !== 0) return
+  const key = 'sm_resume_' + tab
+  async function resume() {
+    if (payload?.remember) {
+      await chrome.storage.session.set({ [key]: Date.now() + 15000 })
+      return { ok: true }
+    }
+    if (payload?.restore) {
+      const saved = await chrome.storage.session.get(key)
+      await chrome.storage.session.remove(key)
+      return { restore: saved[key] > Date.now() }
+    }
+  }
+  resume().then(reply, () => reply({ restore: false }))
+  return true
+}, [MESSAGE_TYPES.SET_MODE])
+chrome.tabs.onRemoved.addListener(id => chrome.storage.session.remove('sm_resume_' + id))

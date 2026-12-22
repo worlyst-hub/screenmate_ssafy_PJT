@@ -210,6 +210,9 @@ test('실제 content 진입점: DOM 변경은 무시하고 주소·명령·새�
     getLabel: () => '', actionLogPayload: () => null, isRecommendedCommand: () => false,
     resolveRecommendedNumber: () => undefined,
     createRecommendationClient: () => ({ refresh() {}, log() {}, clear() {} }),
+    // master에서 들어온 번호 표시·메뉴 설정·모드 기억(팀원 2)
+    shallowRef: value => ({ value }), showBadges: () => ({ close() {} }), sendMessage: async () => ({}),
+    window: { addEventListener() {} },
   }
   const key = '__screenmateT28Test'
   globalThis[key] = bridge

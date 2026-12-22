@@ -6,11 +6,13 @@ import {
   updateOverlaySettings,
   isOverlayOpen,
 } from './mount.js'
+import { showBadges } from './badges.js'
 import { runCommand } from './executor.js'
 import { collectPage } from './collect/index.js'
 import { preloadTabs, withActionMemory, cacheSelectedTabs } from './preload.js'
+import { shallowRef } from 'vue'
 import { mountMenu } from '../menu/index.js'
-import { MESSAGE_TYPES, createMessage, receiveMessage } from '../shared/messages.js'
+import { MESSAGE_TYPES, createMessage, receiveMessage, sendMessage } from '../shared/messages.js'
 import { validatePageModel } from '../shared/schema.js'
 import { getLabel } from './collect/label.js'
 import { createRecommendationClient, actionLogPayload, isRecommendedCommand, resolveRecommendedNumber } from './recommend.js'
@@ -23,6 +25,7 @@ let previousAddress = ''
 let addressTimer = null
 let interests = null
 let interestsVersion = 0
+const menuSettings = shallowRef(undefined)
 let settings = null
 let settingsVersion = 0
 let overlayControls = null
@@ -38,6 +41,7 @@ storage?.onChanged?.addListener((changes, area) => {
   if (changes.sm_settings) {
     settingsVersion += 1
     settings = changes.sm_settings.newValue ?? null
+    menuSettings.value = settings
     updateOverlaySettings(settings)
   }
   if (changes.sm_interests) {
@@ -51,6 +55,7 @@ const preferencesReady = storage?.local?.get(['sm_interests', 'sm_settings']).th
   if (interestsVersion === initialInterestsVersion) interests = result.sm_interests ?? null
   if (settingsVersion === initialSettingsVersion) {
     settings = result.sm_settings ?? null
+    menuSettings.value = settings
     updateOverlaySettings(settings)
   }
 }).catch(() => {}) ?? Promise.resolve()
@@ -103,7 +108,24 @@ async function refreshOverlay({ preload = true, selectedTab = null } = {}) {
   }
 }
 
+let badges = null
+let badgeVersion = 0
+function clearBadges() {
+  badgeVersion++
+  badges?.close()
+  badges = null
+}
+async function openBadges() {
+  closeOverlay()
+  const version = badgeVersion
+  const { model, meta } = await collectPage()
+  if (version !== badgeVersion) return
+  currentModel = model
+  currentMeta = meta
+  badges = showBadges(createHost().menu.parentElement, model.actions)
+}
 function openOverlay() {
+  clearBadges()
   if (isOverlayOpen()) return
   mountOverlay(undefined, closeOverlay, ctx.runCommand, settings)
   previousAddress = location.href
@@ -115,6 +137,7 @@ function openOverlay() {
 }
 
 function closeOverlay() {
+  clearBadges()
   collectionVersion += 1
   preloadController?.abort()
   clearInterval(addressTimer)
@@ -127,15 +150,21 @@ function closeOverlay() {
 }
 
 function toggleOverlay() {
-  if (isOverlayOpen()) closeOverlay()
+  if (isOverlayOpen() || badges) closeOverlay()
+  else if (settings?.default_mode === 'badge') void openBadges().catch(() => {
+    console.warn('[ScreenMate] 화면 번호를 표시하지 못했습니다')
+  })
   else openOverlay()
 }
 
 const ctx = {
+  menuSettings,
+  openBadges,
+  hasBadges: () => Boolean(badges),
   runCommand: command => executeCommand(command),
   openOverlay,
   closeOverlay,
-  resolveNumber: (no, action) => resolveRecommendedNumber(no) ?? overlayControls?.resolveNumber(no, action),
+  resolveNumber: (no, action) => badges ? badges.resolve(no) : resolveRecommendedNumber(no) ?? overlayControls?.resolveNumber(no, action),
   backToHome: () => overlayControls?.backToHome(),
   zoom: direction => overlayControls?.zoom(direction),
   refresh: refreshOverlay,
@@ -154,7 +183,7 @@ ctx.runCommand.refresh = () => refreshOverlay()
 
 async function executeCommand(command, confirmed = false, wasRecommended = isRecommendedCommand(command), confirmGuard = null) {
   const stableCommand = { ...command }
-  if (['SEARCH', 'OPEN'].includes(command?.action) && (!currentModel || !isOverlayOpen())) {
+  if (['SEARCH', 'OPEN'].includes(command?.action) && !badges && (!currentModel || !isOverlayOpen())) {
     try {
       const page = withActionMemory(await collectPage())
       currentModel = page.model
@@ -165,6 +194,7 @@ async function executeCommand(command, confirmed = false, wasRecommended = isRec
   }
   if (['OPEN', 'READ'].includes(command?.action) && /^\d+(?:번)?$/.test(command.target?.trim())) {
     const target = await ctx.resolveNumber(Number(command.target.trim().replace(/번$/, '')), command.action)
+    if (badges && !target) return { ok: false, message: '현재 보이는 번호를 확인해 주세요.', command }
     if (typeof target === 'string') stableCommand.target = target
     else if (target?.action === 'SEARCH') {
       Object.assign(stableCommand, target)
@@ -176,11 +206,19 @@ async function executeCommand(command, confirmed = false, wasRecommended = isRec
       return result
     }
   }
+  if (stableCommand.action === 'SEARCH' && !stableCommand.input) {
+    const input = currentModel?.inputs.find(item =>
+      item.kind === 'search' && !item.sensitive && item.id === currentMeta?.searchInputId)
+    if (!input) return { ok: false, message: '이 페이지에서 검색창을 찾지 못했어요. 네이버 검색을 이용해 주세요.', command }
+    stableCommand.input = input.id
+  }
   const selectedTab = currentMeta?.widgets?.some(widget => widget.tabIds?.includes(stableCommand.target))
     ? stableCommand.target : null
   // 클릭이 페이지를 이동시키거나 DOM을 바꾸기 전에 기록에 필요한 정보만 보관한다.
   const log = actionLogPayload(stableCommand, currentModel, currentMeta, document, location, wasRecommended)
   const result = await runCommand(stableCommand, { ...ctx, confirmed, confirmGuard })
+  // 검색 결과는 쉬운 화면으로 보여 준다. 열려 있으면 아래 명령 뒤 다시 읽기(0.5초)가 갱신한다.
+  if (result.ok && stableCommand.action === 'SEARCH' && !isOverlayOpen()) openOverlay()
   recommendations.log(log, result)
   if (result.needsConfirm) {
     if (result.confirmGuard) {
@@ -233,6 +271,19 @@ async function executeCommand(command, confirmed = false, wasRecommended = isRec
 }
 const { menu } = createHost()
 mountMenu(menu, ctx)
+
+// Only the current tab may restore its own easy view after a full navigation.
+window.addEventListener('pagehide', () => {
+  if (isOverlayOpen()) {
+    void sendMessage(MESSAGE_TYPES.SET_MODE, { remember: true }).catch(() => {})
+  }
+})
+void sendMessage(MESSAGE_TYPES.SET_MODE, { restore: true }).then(async result => {
+  if (result?.restore) {
+    await preferencesReady
+    if (!badges && !isOverlayOpen()) openOverlay()
+  }
+}).catch(() => {})
 
 receiveMessage((message, _sender, sendResponse) => {
   if (message.type === MESSAGE_TYPES.OVERLAY_TOGGLE) toggleOverlay()

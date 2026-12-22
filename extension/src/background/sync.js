@@ -73,7 +73,7 @@ export function createSettingsSync({
   async function handleExternal(message, sender) {
     let origin
     try { origin = sender.origin ?? new URL(sender.url).origin } catch { return { ok: false } }
-    if (![webOrigin, 'http://127.0.0.1:5173'].includes(origin)
+    if (!(origin === webOrigin || (webOrigin === 'http://localhost:5173' && origin === 'http://127.0.0.1:5173'))
       || message?.type !== MESSAGE_TYPES.SETTINGS_UPDATED) return { ok: false }
     const payload = message.payload ?? {}
     if (typeof payload !== 'object' || Array.isArray(payload)) return { ok: false }

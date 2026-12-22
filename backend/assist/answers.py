@@ -1,9 +1,8 @@
 from rest_framework import serializers
 from rest_framework.response import Response
-from rest_framework.views import APIView
 
 from .llm import LLMUnavailable, model_config, request_json
-from .views import mask_sensitive, summary_permissions
+from .views import AssistView, mask_sensitive
 
 
 PROMPT = (
@@ -19,10 +18,7 @@ class AnswerInput(serializers.Serializer):
     text = serializers.CharField(max_length=1000)
 
 
-class AnswerView(APIView):
-    def get_permissions(self):
-        return summary_permissions()
-
+class AnswerView(AssistView):
     def post(self, request):
         payload = AnswerInput(data=request.data)
         payload.is_valid(raise_exception=True)

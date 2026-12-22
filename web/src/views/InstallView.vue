@@ -1,9 +1,10 @@
 <script setup>
 import { ref } from 'vue'
 import AccountPage from '../components/AccountPage.vue'
+const deployed = import.meta.env.VITE_SITE_BUILD === "true"
 const message = ref(''), copyFailed = ref(false)
 const steps = [
-  { title: '확장 프로그램 파일 받기', text: '팀에서 받은 extension/dist 폴더를 컴퓨터에 보관해 주세요. 압축 파일이면 먼저 압축을 풀어 주세요.' },
+  { title: '확장 프로그램 파일 받기', text: '받은 dist 폴더를 컴퓨터에 보관해 주세요. 압축 파일이면 먼저 압축을 풀어 주세요.' },
   { title: '개발자 모드 켜기', text: 'Chrome 주소창에 아래 주소를 넣고, 오른쪽 위 “개발자 모드”를 켜 주세요.', address: 'chrome://extensions' },
   { title: 'dist 폴더 선택하기', text: '“압축해제된 확장 프로그램을 로드합니다”를 누르고, 받은 폴더 안의 dist 폴더를 선택해 주세요.' },
   { title: '주소창 옆에 고정하기', text: '주소창 옆 퍼즐 모양을 누르고 ScreenMate 옆의 핀을 눌러 고정해 주세요.' },
@@ -27,7 +28,8 @@ async function copyAddress(address) {
 <template>
   <AccountPage>
     <h1>설치·사용 안내</h1>
-    <p>지금은 Chrome 웹 스토어에 등록하기 전이에요. 팀에서 받은 파일을 개발자 모드로 설치해 주세요.</p>
+    <p>지금은 Chrome 웹 스토어에 등록하기 전이에요. 압축을 푼 파일을 개발자 모드로 설치해 주세요.</p>
+    <a v-if="deployed" class="btn btn-outline-dark me-2 mb-4" href="/ScreenMate.zip" download>Chrome 확장 프로그램 받기</a>
     <a href="#install-step-1" class="btn btn-primary mb-4" aria-label="설치하러 가기 첫 단계로 이동">설치하러 가기</a>
     <p v-if="message" :role="copyFailed ? 'alert' : 'status'" class="alert alert-info">{{ message }}</p>
     <ol class="list-unstyled d-grid gap-4">

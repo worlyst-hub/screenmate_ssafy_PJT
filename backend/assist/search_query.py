@@ -2,10 +2,9 @@ import re
 
 from rest_framework import serializers
 from rest_framework.response import Response
-from rest_framework.views import APIView
 
 from .llm import LLMUnavailable, model_config, request_json
-from .views import mask_sensitive, summary_permissions
+from .views import AssistView, mask_sensitive
 
 SUFFIX = re.compile(r"\s*(?:(?:검색|찾기)\s*해|찾아)\s*(?:줘(?:요)?|주세요)$")
 
@@ -14,10 +13,7 @@ class QueryInput(serializers.Serializer):
     text = serializers.CharField(max_length=300)
 
 
-class SearchQueryView(APIView):
-    def get_permissions(self):
-        return summary_permissions()
-
+class SearchQueryView(AssistView):
     def post(self, request):
         payload = QueryInput(data=request.data)
         payload.is_valid(raise_exception=True)

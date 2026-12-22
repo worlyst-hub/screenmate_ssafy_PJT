@@ -112,7 +112,7 @@ class RecommendApiTests(APITestCase):
         self.assertEqual(response.status_code, 200)
         sports = next(item for item in response.data if item["label"] == "오늘의 스포츠")
         self.assertAlmostEqual(sports["score"], 0.3 * 0.25 + 0.2 * 0.5 + 0.3, places=6)
-        self.assertEqual(sports["reason"], "이 페이지 이용자 100%가 누른 기능이에요")
+        self.assertEqual(sports["reason"], "최근 30일 다른 이용자의 이 페이지 클릭 중 100%예요")
 
     def test_other_users_popular_action_ranks_first(self):
         for _ in range(9):
@@ -121,7 +121,7 @@ class RecommendApiTests(APITestCase):
         response = self.recommend()
         self.assertEqual(len(response.data), 5)
         self.assertEqual(response.data[0]["label"], "민원 조회")
-        self.assertEqual(response.data[0]["reason"], "이 페이지 이용자 90%가 누른 기능이에요")
+        self.assertEqual(response.data[0]["reason"], "최근 30일 다른 이용자의 이 페이지 클릭 중 90%예요")
 
     def test_group_excludes_self_old_and_different_pages(self):
         self.log(action_label="홈", clicked_at=self.now - timedelta(days=50))
@@ -280,4 +280,13 @@ class RecommendFixtureTests(APITestCase):
         with patch("recommend.scoring.timezone.now", return_value=datetime(2026, 12, 19, tzinfo=dt_timezone.utc)):
             result = self.client.post(RECOMMEND_URL, {"url": "https://plus.gov.kr/", "actions": actions}, format="json")
         self.assertEqual(result.status_code, 200)
-        self.assertEqual(result.data[0]["reason"], "이 페이지 이용자 90%가 누른 기능이에요")
+        self.assertEqual(result.data[0]["reason"], "최근 30일 다른 이용자의 이 페이지 클릭 중 90%예요")
+
+
+class SeedTests(APITestCase):
+    def test_recent_demo_and_existing_data_protection(self):
+        from django.core.management import call_command, CommandError
+        call_command("seed_demo")
+        self.assertEqual(ActionLog.objects.filter(clicked_at__gte=timezone.now() - timedelta(days=30)).count(), 60)
+        with self.assertRaises(CommandError):
+            call_command("seed_demo")

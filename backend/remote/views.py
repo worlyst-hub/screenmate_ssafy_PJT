@@ -1,3 +1,4 @@
+from rest_framework.throttling import SimpleRateThrottle
 import base64
 import hashlib
 import os
@@ -16,7 +17,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from assist.azure_speech import SpeechRecognitionError, recognize_upload
+from assist.transcription import SpeechRecognitionError, recognize_upload
 from assist.views import mask_sensitive
 
 from .models import Utterance, VoiceSession
@@ -109,6 +110,14 @@ class UtteranceInput(serializers.Serializer):
         return attrs
 
 
+class PhoneAudioThrottle(SimpleRateThrottle):
+    rate = "10/min"
+    scope = "phone-audio"
+
+    def get_cache_key(self, request, view):
+        return f"phone-audio:{view}"
+
+
 class UtteranceList(APIView):
     def get_permissions(self):
         return [AllowAny()] if self.request.method == "POST" else super().get_permissions()
@@ -135,6 +144,8 @@ class UtteranceList(APIView):
         payload = UtteranceInput(data=request.data)
         payload.is_valid(raise_exception=True)
         if "audio" in payload.validated_data:
+            if not PhoneAudioThrottle().allow_request(request, session.user_id):
+                return Response({"detail": "음성 요청이 많아요. 잠시 뒤 다시 시도해 주세요."}, status=429)
             try:
                 text = recognize_upload(payload.validated_data["audio"])
             except SpeechRecognitionError as error:
@@ -151,3 +162,13 @@ class UtteranceList(APIView):
                 return inactive()
             item = Utterance.objects.create(session=session, text=text)
         return Response({"id": item.pk, "text": item.text, "created_at": item.created_at}, status=201)
+
+
+class PhoneHistory(APIView):
+    def get(self, request):
+        rows = Utterance.objects.filter(session__user=request.user).order_by("-pk")
+        return Response(list(rows.values("id", "text", "created_at")[:20]))
+
+    def delete(self, request):
+        Utterance.objects.filter(session__user=request.user).delete()
+        return Response(status=204)

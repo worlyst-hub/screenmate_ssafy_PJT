@@ -70,7 +70,8 @@ class CommentListView(generics.ListCreateAPIView):
         serializer.save(post=post, user=self.request.user)
 
 
-class CommentDetailView(generics.DestroyAPIView):
+class CommentDetailView(generics.RetrieveUpdateDestroyAPIView):
+    http_method_names = ["patch", "delete", "options"]
     serializer_class = CommentSerializer
     permission_classes = [permissions.IsAuthenticated, IsAuthorOrReadOnly]
     lookup_url_kwarg = "comment_id"
