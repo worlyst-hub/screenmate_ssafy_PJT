@@ -94,6 +94,9 @@ test('T-23 메뉴의 실제 렌더링과 비동기 흐름', async t => {
     await mount()
     assert.equal(root.querySelectorAll('.sm-action').length, 4)
     await click('1 쉬운 화면 켜기')
+    // 쉬운 화면을 켜면 메뉴 창을 접어 화면을 가리지 않는다.
+    assert.equal(root.querySelectorAll('.sm-action').length, 0)
+    await click('ScreenMate 메뉴 열기')
     assert.equal(button('1 쉬운 화면 끄고 원래 화면으로').getAttribute('aria-pressed'), 'true')
     assert.match(button('1 쉬운 화면 끄고 원래 화면으로').textContent, /원래 화면/)
     assert.doesNotMatch(button('1 쉬운 화면 끄고 원래 화면으로').textContent, /원래 화면으로/)

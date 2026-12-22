@@ -212,6 +212,7 @@ function syncOverlay() {
 
 function toggleOverlay() {
   ctx.toggleOverlay()
+  if (ctx.isOverlayOpen()) opened.value = false
   syncOverlay()
 }
 
