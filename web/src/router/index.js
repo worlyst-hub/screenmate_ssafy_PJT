@@ -16,7 +16,16 @@ const routes = [
   { path: '/:pathMatch(.*)*', name: 'not-found', component: () => import('../views/NotFoundView.vue'), meta: { title: '페이지를 찾을 수 없어요' } },
 ]
 
-const router = createRouter({ history: createWebHistory(), routes })
+const router = createRouter({
+  history: createWebHistory(),
+  routes,
+  // 뒤로·앞으로 가기는 보던 위치로, 구역 링크(#guide)는 그 화면이 직접 내려 주고, 나머지 이동은 맨 위에서 시작한다.
+  scrollBehavior(to, from, savedPosition) {
+    if (savedPosition) return savedPosition
+    if (to.hash) return false
+    return { top: 0 }
+  },
+})
 
 router.beforeEach((to) => {
   if (to.meta.requiresAuth && !localStorage.getItem('sm_token')) {
