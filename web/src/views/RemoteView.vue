@@ -115,6 +115,7 @@ async function poll(id, after, current) {
     if (data.items.length) {
       const last = data.items.at(-1)
       after = last.id
+      results.value = []
       query.value = last.text
       status.value = 'PC 질문 입력창에 옮겼어요.'
       if (autoAsk.value) void ask()
@@ -238,13 +239,13 @@ function startDictation() {
   recognition = active
   active.lang = 'ko-KR'
   active.interimResults = true
-  const prefix = dictatedText.value.trim()
+  dictatedText.value = ''
   let result = ''
   let failed = false
   active.onresult = event => {
     if (recognition !== active || failed) return
     result = Array.from(event.results, item => item[0].transcript).join(' ').trim()
-    dictatedText.value = [prefix, result].filter(Boolean).join(' ').slice(0, 300)
+    dictatedText.value = result.slice(0, 300)
   }
   active.onerror = event => {
     if (recognition !== active) return

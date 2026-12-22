@@ -53,6 +53,7 @@ test('T-23 메뉴의 실제 렌더링과 비동기 흐름', async t => {
   const root = document.createElement('div')
   shadow.append(root)
   let app
+  const executed = []
   let overlay
   const flush = async () => { for (let i = 0; i < 12; i++) await nextTick() }
   const button = label => [...root.querySelectorAll('button')].find(element => element.getAttribute('aria-label') === label)
@@ -75,7 +76,7 @@ test('T-23 메뉴의 실제 렌더링과 비동기 흐름', async t => {
     respond = handler
     overlay = false
     app = createApp(MenuDrawer, { ctx: {
-      menuSettings,
+      menuSettings, hasBadges: () => true, runCommand: async cmd => { executed.push(cmd); return { ok: true } },
       toggleOverlay: () => { overlay = !overlay }, isOverlayOpen: () => overlay,
       getPageModel: () => ({ blocks: [{ text: '화면 글' }] }),
     } })
@@ -231,11 +232,24 @@ test('T-23 메뉴의 실제 렌더링과 비동기 흐름', async t => {
     assert.equal(root.querySelector('[role="dialog"]'), null)
   })
 
+  await t.test('새 녹음은 이전 질문을 지우고 명시적인 번호 클릭은 한 번 실행한다', async () => {
+    await mount()
+    await click('4 질문하기 펼치기')
+    await input('이전 질문')
+    await click('4-2 말로 묻기')
+    assert.equal(root.querySelector('#sm-query').value, '')
+    await transcript('육 번 눌러 줘.')
+    assert.deepEqual(executed, [{ action: 'OPEN', target: '6' }])
+    assert.ok(!calls.some(({payload}) => payload.refine || payload.question))
+    await transcript('6번')
+    assert.equal(executed.length, 1)
+  })
+
   await t.test('휴대폰 글을 받으면 QR을 닫고 질문을 바로 다듬는다', async t => {
     let polls = 0
     await mount(({ payload }) => {
       if (payload.action === 'create') return { data: session(9) }
-      if (payload.action === 'poll') return { data: { status: 'connected', items: ++polls === 1 ? [] : [{ id: 2, text: '버스 시간' }] } }
+      if (payload.action === 'poll') return { data: { status: 'connected', items: ++polls === 1 ? [] : polls === 2 ? [{ id: 2, text: '버스 시간' }] : [{ id: 3, text: '6번 눌러줘' }] } }
       if (payload.refine) return { data: { query: '버스 시간표' } }
       return { ok: true }
     })
@@ -248,8 +262,14 @@ test('T-23 메뉴의 실제 렌더링과 비동기 흐름', async t => {
     assert.equal(root.querySelector('[role="dialog"]'), null)
     assert.equal(root.querySelector('input').value, '버스 시간')
     assert.ok(root.textContent.includes('버스 시간표'))
-    assert.ok(calls.some(({ payload }) => payload.action === 'close' && payload.id === 9))
     assert.equal(shadow.activeElement, root.querySelector('input'))
+    timers.tick(1000)
+    await flush()
+    assert.equal(root.querySelector('input').value, '6번 눌러줘')
+    assert.ok(!root.textContent.includes('버스 시간표'))
+    assert.ok(root.textContent.includes('화면 명령 실행'))
+    await click('3 휴대폰 연결 끊기')
+    assert.ok(calls.some(({ payload }) => payload.action === 'close' && payload.id === 9))
     app.unmount(); app = null
   })
 

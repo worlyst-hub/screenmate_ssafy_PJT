@@ -334,6 +334,7 @@ function resetQuestion() {
 }
 
 function askAgain() {
+  query.value = ''
   resetQuestion()
   queryInput.value?.focus()
 }
@@ -439,7 +440,13 @@ async function pollPhone(id, after, current) {
       phoneStatus.value = result?.error ?? '휴대폰 연결 상태를 확인할 수 없어요.'
       phoneNeedsLogin.value = result?.status === 401
       if (phoneNeedsLogin.value) phoneStatus.value = 'ScreenMate 웹에서 먼저 로그인해 주세요'
-      if ([401, 404, 410].includes(result?.status)) return
+      if ([401, 404, 410].includes(result?.status)) {
+        if (!phoneOpened.value) {
+          phoneSession.value = null
+          searchStatus.value = '휴대폰 연결이 끝났어요. 다시 연결해 주세요.'
+        }
+        return
+      }
     } else {
       phoneStatus.value = result.data.status === 'connected'
         ? '휴대폰이 연결됐어요. 휴대폰에 말해 보세요'
@@ -448,9 +455,8 @@ async function pollPhone(id, after, current) {
       if (last) {
         after = last.id
         if (typeof last.text === 'string' && last.text.trim()) {
-          closePhonePairing(false)
-          acceptTranscript(last.text)
-          return
+          phoneOpened.value = false
+          acceptTranscript(last.text, true)
         }
       }
     }
@@ -505,19 +511,28 @@ async function openPhoneWeb() {
 }
 
 function openMicrophone() {
+  query.value = ''
+  resetQuestion()
   sendMessage(MESSAGE_TYPES.SPEECH_TEXT, { openMicrophone: true }).catch(() => {
     searchStatus.value = '마이크 화면을 열 수 없어요. 검색어를 직접 입력할 수 있어요.'
   })
 }
 
-function acceptTranscript(text) {
+function acceptTranscript(text, fromPhone = false) {
   if (phoneOpened.value) closePhonePairing(false)
   query.value = text.trim().slice(0, 300)
   opened.value = true
   questionOpened.value = true
   void nextTick(() => queryInput.value?.focus())
-  if (voiceCommand(query.value)) resetQuestion()
-  else void refineQuestion()
+  const command = voiceCommand(query.value)
+  if (!command) return void refineQuestion()
+  resetQuestion()
+  // 휴대폰에서 받은 글이나 번호만 말한 경우에는 PC에서 실행을 확인한다.
+  if (!fromPhone && command.action === 'OPEN' && /눌러|열어|클릭|선택/.test(query.value)) {
+    void runLocal().catch(() => { searchStatus.value = '현재 화면에서 번호를 다시 확인해 주세요.' })
+  } else {
+    searchStatus.value = '화면 명령 실행을 누르면 실행돼요.'
+  }
 }
 
 const removeListener = receiveMessage(({ payload }, _sender, reply) => {
@@ -577,7 +592,7 @@ watch(() => preferences.value?.menu_open, value => {
   opened.value = value === true
 }, { immediate: true })
 watch(actions, ids => {
-  if (!ids.includes('phone') && phoneOpened.value) closePhonePairing()
+  if (!ids.includes('phone') && (phoneOpened.value || phoneSession.value)) closePhonePairing()
   if (!ids.includes('voice')) questionOpened.value = false
   if (busy.value && (!preferences.value || (!ids.includes('summary') && !preferences.value.auto_read))) stop()
 })
@@ -660,10 +675,10 @@ onUnmounted(() => document.removeEventListener('DOMContentLoaded', readIntro))
             </section>
           </div>
         </div>
-        <button type="button" class="sm-action" :aria-pressed="phoneOpened" aria-label="3 휴대폰 연결 QR 열기" @click="openPhonePairing">
+        <button type="button" class="sm-action" :aria-pressed="!!phoneSession" :aria-label="phoneSession ? '3 휴대폰 연결 끊기' : '3 휴대폰 연결 QR 열기'" @click="phoneSession ? closePhonePairing(false) : openPhonePairing()">
           <span class="sm-number" aria-hidden="true">3</span>
           <svg class="sm-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2" /><path d="M10 18h4" /></svg>
-          <span>휴대폰 연결</span>
+          <span>{{ phoneSession ? '휴대폰 연결 끊기' : '휴대폰 연결' }}</span>
         </button>
         <button type="button" class="sm-action" :aria-pressed="questionOpened" :aria-expanded="questionOpened"
           aria-controls="sm-question" :aria-label="questionOpened ? '4 질문하기 접기' : '4 질문하기 펼치기'" @click="questionOpened = !questionOpened">
@@ -683,12 +698,12 @@ onUnmounted(() => document.removeEventListener('DOMContentLoaded', readIntro))
             </ol>
             <button type="button" @click="terms = null">풀이 닫기</button>
           </section>
-          <form class="sm-search" @submit.prevent="refineQuestion">
-            <p>“기초연금 검색해 줘”, “뒤로 가”처럼 말한 뒤 실행 버튼을 누르세요. 로그인하면 명령 종류와 시간이 기록돼요.</p>
+          <form class="sm-search" @submit.prevent="voiceCommand(query) ? runLocal() : refineQuestion()">
+            <p>PC에서 “6번 눌러 줘”라고 말하면 표시된 번호를 실행해요. 휴대폰 명령은 PC에서 확인해 주세요. 로그인하면 명령 종류와 시간이 기록돼요.</p>
             <label for="sm-query">궁금한 것을 편하게 적거나 말해 보세요</label>
             <input id="sm-query" ref="queryInput" v-model="query" maxlength="300" @input="resetQuestion">
             <div class="sm-button-row">
-              <button type="submit" class="sm-primary" :disabled="refining" :aria-label="refining ? '4-1 질문 다듬는 중' : '4-1 질문 다듬기'">
+              <button v-if="!voiceCommand(query)" type="submit" class="sm-primary" :disabled="refining" :aria-label="refining ? '4-1 질문 다듬는 중' : '4-1 질문 다듬기'">
                 <span aria-hidden="true">4-1</span>
                 <svg class="sm-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 12-12 4 4L8 20H4zM13 7l4 4" /></svg>
                 {{ refining ? '다듬는 중' : '질문 다듬기' }}
@@ -703,7 +718,7 @@ onUnmounted(() => document.removeEventListener('DOMContentLoaded', readIntro))
               <button type="button" v-if="voiceCommand(query)" @click="runLocal">화면 명령 실행</button>
               <button v-else-if="suggestion" type="button" @click="runLocal">{{ labels[suggestion.direction || suggestion.action] }} 실행</button>
               <button v-else type="button" :disabled="!query.trim() || interpreting" @click="interpret">{{ interpreting ? '해석 중…' : 'AI로 화면 명령 해석' }}</button>
-              <button type="button" class="sm-primary" aria-label="AI에게 질문하기" :disabled="!query.trim() || answering" @click="ask">{{ answering ? '답변 생성 중…' : 'AI에게 질문하기' }}</button>
+              <button v-if="!voiceCommand(query)" type="button" class="sm-primary" aria-label="AI에게 질문하기" :disabled="!query.trim() || answering" @click="ask">{{ answering ? '답변 생성 중…' : 'AI에게 질문하기' }}</button>
             </div>
           </form>
           <p v-if="answer" role="status">{{ answer }}</p>
