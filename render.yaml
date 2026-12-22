@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: screenmate-ssafy
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: NH
+    autoDeployTrigger: "off"
+    healthCheckPath: /api/health/
+    envVars:
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: LLM_MOCK
+        value: "True"
+      - key: GMS_BASE_URL
+        value: https://gms.ssafy.io/gmsapi/api.openai.com/v1
+      - key: GMS_MODEL
+        value: gpt-5.4-mini
+      - key: GMS_STT_MODEL
+        value: whisper-1

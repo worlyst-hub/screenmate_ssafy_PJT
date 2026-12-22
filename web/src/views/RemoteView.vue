@@ -12,6 +12,7 @@ const password = ref('')
 const dictatedText = ref('')
 const session = ref(null)
 const status = ref('')
+const pcOnly = ref(false)
 const busy = ref(false)
 const recording = ref(false)
 const autoAsk = ref(false)
@@ -93,7 +94,8 @@ async function create() {
       return
     }
     session.value = data
-    status.value = '휴대폰 기본 카메라로 QR에 비춰 주세요.'
+    pcOnly.value = ['localhost', '127.0.0.1', '[::1]'].includes(new URL(data.pair_url).hostname)
+    status.value = pcOnly.value ? '' : '휴대폰 기본 카메라로 QR에 비춰 주세요.'
     poll(data.id, 0, current)
   } catch (error) {
     status.value = message(error, 'QR을 만들 수 없어요.')
@@ -106,7 +108,7 @@ async function poll(id, after, current) {
   try {
     const { data } = await client.get(endpoint + id + '/utterances/', { params: { after }, timeout: 10000 })
     if (current !== generation) return
-    if (!after) status.value = data.status === 'connected' ? '휴대폰이 연결됐어요. 휴대폰에서 말해 주세요.' : '휴대폰 기본 카메라로 QR에 비춰 주세요.'
+    if (!after && (!pcOnly.value || data.status === 'connected')) status.value = data.status === 'connected' ? '휴대폰이 연결됐어요. 휴대폰에서 말해 주세요.' : '휴대폰 기본 카메라로 QR에 비춰 주세요.'
     if (data.items.length) {
       const last = data.items.at(-1)
       after = last.id
@@ -322,10 +324,11 @@ onUnmounted(() => {
       <button v-if="auth.isLoggedIn" :disabled="busy" @click="create">{{ session ? '새 QR 만들기' : '연결 QR 만들기' }}</button>
       <template v-if="session">
         <button @click="close(); status = '연결을 종료했어요.'">연결 끊기</button>
-        <button class="qr" type="button" aria-label="휴대폰 연결 QR 안내 듣기" @mouseenter="guide" @focus="guide" @click="guide">
+        <p v-if="pcOnly" role="alert">이 주소는 PC에서만 열려요. 휴대폰을 연결하려면 배포된 HTTPS 사이트에서 로그인한 뒤 QR을 새로 만드세요.</p>
+        <button v-else class="qr" type="button" aria-label="휴대폰 연결 QR 안내 듣기" @mouseenter="guide" @focus="guide" @click="guide">
           <img :src="session.qr_image" width="240" height="240" alt="휴대폰 기본 카메라로 비출 연결 QR">
         </button>
-        <p>휴대폰 기본 카메라에 QR이 보이게 비춘 뒤 화면에 뜨는 링크를 누르세요.</p>
+        <p v-if="!pcOnly">휴대폰 기본 카메라에 QR이 보이게 비춘 뒤 화면에 뜨는 링크를 누르세요.</p>
       </template>
       <form @submit.prevent="ask">
         <label for="phone-search">궁금한 내용을 입력하거나 말해 주세요</label>
