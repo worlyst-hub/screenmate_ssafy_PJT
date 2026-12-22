@@ -195,7 +195,7 @@ test('T-23 메뉴의 실제 렌더링과 비동기 흐름', async t => {
     assert.equal(qr.querySelector('script,foreignObject,image,[onclick],[style]'), null)
     assert.equal(qr.hasAttribute('onload'), false)
     assert.equal(root.querySelector('img'), null)
-    assert.ok(root.textContent.includes('123456'))
+    assert.equal(root.textContent.includes('123456'), false)
     await key('Tab')
     assert.equal(shadow.activeElement, button('3-2 휴대폰 연결 닫기'))
     await key('Escape')

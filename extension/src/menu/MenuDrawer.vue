@@ -377,6 +377,7 @@ async function search() {
   }
 }
 
+const PHONE_SCAN_HINT = '휴대폰 기본 카메라로 QR을 비춰 주세요'
 const phoneOpened = ref(false)
 const phoneDialog = ref(null)
 const phoneCloseButton = ref(null)
@@ -441,7 +442,7 @@ async function pollPhone(id, after, current) {
     } else {
       phoneStatus.value = result.data.status === 'connected'
         ? '휴대폰이 연결됐어요. 휴대폰에 말해 보세요'
-        : '휴대폰 기본 카메라로 QR을 비춰 주세요'
+        : PHONE_SCAN_HINT
       const last = result.data.items?.at(-1)
       if (last) {
         after = last.id
@@ -482,7 +483,7 @@ async function openPhonePairing() {
     }
     phoneSession.value = result.data
     appendQr(result.data.qr_image)
-    phoneStatus.value = '휴대폰 기본 카메라로 QR을 비춰 주세요'
+    phoneStatus.value = PHONE_SCAN_HINT
     phoneTimer = setTimeout(() => pollPhone(result.data.id, 0, current), 1000)
   } catch (error) {
     if (current === phoneRevision) phoneStatus.value = error.message
@@ -741,9 +742,8 @@ onUnmounted(() => document.removeEventListener('DOMContentLoaded', readIntro))
       <div v-show="!phoneNeedsLogin" ref="qrContainer" class="sm-qr"></div>
       <div class="sm-phone-content">
         <h2>휴대폰으로 QR을 찍어 주세요</h2>
-        <ol><li>휴대폰 카메라를 켜요</li><li>이 네모를 비춰요</li><li>뜨는 주소를 눌러요</li></ol>
-        <p v-if="phoneSession">연결 번호 <strong>{{ phoneSession.code }}</strong></p>
-        <p role="status">{{ phoneStatus }}</p>
+        <!-- 제목과 같은 기본 안내는 다시 쓰지 않고, 연결됨·오류 같은 바뀐 상태만 보여 준다. -->
+        <p role="status">{{ phoneStatus === PHONE_SCAN_HINT ? '' : phoneStatus }}</p>
         <button v-if="phoneNeedsLogin" type="button" aria-label="3-1 로그인하러 가기" @click="openPhoneWeb">
           <span aria-hidden="true">3-1</span>
           <svg class="sm-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3h7v18h-7M2 12h14m-5-5 5 5-5 5" /></svg>
