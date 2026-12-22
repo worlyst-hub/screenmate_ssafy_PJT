@@ -17,6 +17,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from assist.llm import LLMUnavailable, model_config
 from assist.transcription import SpeechRecognitionError, recognize_upload
 from assist.views import mask_sensitive
 
@@ -97,7 +98,11 @@ class PairByCode(APIView):
         if not updated:
             return inactive()
         session.refresh_from_db()
-        return Response({**session_data(session), "phone_token": phone_token})
+        try:
+            whisper = bool(model_config("GMS_STT_MODEL"))
+        except LLMUnavailable:
+            whisper = False
+        return Response({**session_data(session), "phone_token": phone_token, "whisper": whisper})
 
 
 class UtteranceInput(serializers.Serializer):

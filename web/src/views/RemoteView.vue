@@ -26,6 +26,9 @@ let player
 const answering = ref(false)
 const results = ref([])
 let phoneToken
+const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition
+const keyboardHint = '입력칸을 누르고 키보드의 마이크로 말한 뒤 PC에 보내기를 누르세요.'
+let recognition
 let recorder
 let stream
 let timer
@@ -214,7 +217,7 @@ async function pair() {
     })
     phoneToken = data.phone_token
     session.value = data
-    status.value = '연결됐어요. 말하기 시작을 누르세요.'
+    status.value = data.whisper || Recognition ? '연결됐어요. 말하기 시작을 누르세요.' : keyboardHint
   } catch (error) {
     status.value = error.message
   } finally {
@@ -230,7 +233,39 @@ function releaseMicrophone() {
   recording.value = false
 }
 
+function startDictation() {
+  const active = new Recognition()
+  recognition = active
+  active.lang = 'ko-KR'
+  active.interimResults = true
+  const prefix = dictatedText.value.trim()
+  let result = ''
+  let failed = false
+  active.onresult = event => {
+    if (recognition !== active || failed) return
+    result = Array.from(event.results, item => item[0].transcript).join(' ').trim()
+    dictatedText.value = [prefix, result].filter(Boolean).join(' ').slice(0, 300)
+  }
+  active.onerror = event => {
+    if (recognition !== active) return
+    failed = true
+    status.value = (event.error === 'not-allowed' ? '마이크 권한을 허용해 주세요. ' : '음성 인식이 어려워요. ') + keyboardHint
+  }
+  active.onend = () => {
+    if (recognition !== active) return
+    clearTimeout(timer)
+    recognition = null
+    busy.value = recording.value = false
+    if (!failed) status.value = result ? '글을 확인하고 PC에 보내기를 누르세요.' : '말소리를 듣지 못했어요. ' + keyboardHint
+  }
+  active.start()
+  recording.value = true
+  status.value = '듣고 있어요. 한국어로 말해 주세요.'
+  timer = setTimeout(finish, 15000)
+}
+
 function finish() {
+  if (recognition) recognition.stop()
   if (recorder?.state === 'recording') recorder.stop()
 }
 
@@ -238,6 +273,7 @@ async function start() {
   busy.value = true
   const current = generation
   try {
+    if (!session.value.whisper) return startDictation()
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('마이크를 쓰려면 휴대폰에서 HTTPS 주소를 열어 주세요.')
     const microphone = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 } })
     if (current !== generation) {
@@ -262,10 +298,10 @@ async function start() {
         const wav = await encodeWav(chunks, active.mimeType)
         const form = new FormData()
         form.append('audio', new Blob([wav], { type: 'audio/wav' }), 'speech.wav')
-        await phoneRequest(session.value.id + '/utterances/', {
+        const sent = await phoneRequest(session.value.id + '/utterances/', {
           method: 'POST', body: form, headers: { 'X-ScreenMate-Phone-Token': phoneToken },
         })
-        status.value = 'PC에 보냈어요.'
+        status.value = 'PC에 보냈어요. ' + sent.text
       } catch (error) {
         status.value = error.message
       } finally {
@@ -279,7 +315,8 @@ async function start() {
   } catch (error) {
     releaseMicrophone()
     busy.value = false
-    status.value = error.name === 'NotAllowedError' ? '휴대폰 브라우저의 마이크 권한을 허용해 주세요.' : error.message
+    recognition = null
+    status.value = !session.value.whisper ? keyboardHint : error.name === 'NotAllowedError' ? '휴대폰 브라우저의 마이크 권한을 허용해 주세요.' : error.message
   }
 }
 
@@ -288,6 +325,9 @@ onUnmounted(() => {
   stopReading()
   if (code) {
     ++generation
+    const active = recognition
+    recognition = null
+    active?.abort()
     releaseMicrophone()
   } else {
     void close()
@@ -299,15 +339,19 @@ onUnmounted(() => {
   <section class="remote">
     <template v-if="code">
       <h1>휴대폰으로 말하기</h1>
-      <p>녹음은 GMS에서 글로 바뀌고, 보낸 문장은 PC 계정에 저장돼요. 개인정보는 말하지 마세요.</p>
+      <p>보낸 문장은 PC 계정에 저장돼요. 개인정보는 말하지 마세요.</p>
       <button v-if="!session" :disabled="busy" @click="pair">PC에 연결하기</button>
       <template v-else>
-        <button :disabled="busy" @click="start">말하기 시작</button>
-        <button :disabled="!recording" @click="finish">말하기 끝내기</button>
+        <template v-if="session.whisper || Recognition">
+          <p v-if="session.whisper">녹음은 GMS Whisper에서 글로 바뀌고 PC에 자동 전송돼요.</p>
+          <p v-else>브라우저 음성 인식을 사용해요. 음성이 브라우저 제공사에 전송될 수 있어요. 글을 확인한 뒤 PC에 보내세요.</p>
+          <button :disabled="busy" @click="start">말하기 시작</button>
+          <button :disabled="!recording" @click="finish">말하기 끝내기</button>
+        </template>
         <form @submit.prevent="sendDictation">
-          <label for="phone-dictation">휴대폰 키보드의 마이크로 말하기</label>
-          <input id="phone-dictation" v-model="dictatedText" maxlength="300" required>
-          <button type="submit" :disabled="busy">PC에 보내기</button>
+          <label for="phone-dictation">인식한 글 확인 또는 키보드 마이크로 입력</label>
+          <input id="phone-dictation" v-model="dictatedText" :readonly="busy" maxlength="300" required>
+          <button type="submit" :disabled="busy || !dictatedText.trim()">PC에 보내기</button>
         </form>
       </template>
     </template>

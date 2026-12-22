@@ -24,6 +24,15 @@ class VoiceSessionTests(APITestCase):
         self.inbox = reverse("voice-session-utterances", args=[self.session["id"]])
         self.detail = reverse("voice-session-detail", args=[self.session["id"]])
 
+    @patch.dict("os.environ", {"LLM_MOCK": "False", "GMS_API_KEY": ""})
+    def test_missing_key_keeps_phone_dictation_available(self):
+        self.client.force_authenticate(None)
+        response = self.client.patch(self.pair, {"status": "connected"}, format="json")
+        self.assertIs(response.data["whisper"], False)
+        sent = self.client.post(self.inbox, {"text": "오늘 날씨"}, format="json",
+                                HTTP_X_SCREENMATE_PHONE_TOKEN=response.data["phone_token"])
+        self.assertEqual(sent.status_code, 201, sent.data)
+
     def claim(self):
         self.client.force_authenticate(None)
         response = self.client.patch(self.pair, {"status": "connected"}, format="json")
