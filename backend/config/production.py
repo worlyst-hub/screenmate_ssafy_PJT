@@ -1,4 +1,5 @@
 """Single HTTPS origin behind Render's TLS terminating proxy."""
+import re
 from urllib.parse import urlsplit
 
 import dj_database_url
@@ -8,12 +9,11 @@ from django.db.backends.signals import connection_created
 from .settings import *  # noqa: F403
 
 DEBUG = False
-origin = os.environ["SCREENMATE_WEB_ORIGIN"].rstrip("/")
+origin = (os.getenv("SCREENMATE_WEB_ORIGIN") or os.getenv("RENDER_EXTERNAL_URL", "")).rstrip("/")
 host = urlsplit(origin).hostname
-if not host or origin != f"https://{host}" or len(SECRET_KEY) < 50 or SECRET_KEY.startswith(("replace-", "development-only")):
+if not host or not re.fullmatch(r"[a-z0-9.-]+", host) or origin != f"https://{host}" or len(SECRET_KEY) < 50 or SECRET_KEY.startswith(("replace-", "development-only")):
     raise ImproperlyConfigured("Set the HTTPS origin and a unique SECRET_KEY of at least 50 characters.")
-if os.environ.get("BUILT_ORIGIN", origin) != origin:
-    raise ImproperlyConfigured("Rebuild the extension after changing SCREENMATE_WEB_ORIGIN.")
+os.environ["SCREENMATE_WEB_ORIGIN"] = origin
 ALLOWED_HOSTS = [host]
 CORS_ALLOWED_ORIGINS = [origin]
 CSRF_TRUSTED_ORIGINS = [origin]
