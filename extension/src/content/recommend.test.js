@@ -184,3 +184,23 @@ test('추천은 같은 id의 현재 번호를 재사용하고 새 기능은 예�
     { no: 1, kind: 'action', target: 'a1' }, { no: 2, kind: 'card', target: 'section' },
   ]), [{ id: 'a1', no: 1 }, { id: 'a2', no: 3 }])
 })
+
+test('T-29 날씨·증시·실시간 순위와 정보 구역 링크는 추천 후보에서 뺀다', t => {
+  const { model, doc, location } = page(t)
+  const ids = ['dow', 'kospi', 'weather', 'trend', 'info-link', 'map']
+  model.actions = ids.map((id, index) => {
+    const element = doc.createElement('a')
+    element.dataset.smId = id
+    doc.body.append(element)
+    return { id, no: index + 1, label: id === 'map' ? '지도' : '정보', kind: 'link' }
+  })
+  const meta = {
+    widgets: [
+      { kind: 'stock', key: 'dow', sectionKey: 'dow', stock: [] },
+      { kind: 'weather', key: 'weather', sectionKey: 'weather' },
+      { kind: 'rank', key: 'trend', sectionKey: null, rank: { items: [{ id: 'trend' }] } },
+    ],
+    sections: [{ actionIds: ['dow', 'kospi'] }, { role: 'info', actionIds: ['info-link'] }, { actionIds: ['map'] }],
+  }
+  assert.deepEqual(recommendationPayload(model, doc, location, meta).actions.map(action => action.id), ['map'])
+})

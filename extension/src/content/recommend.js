@@ -18,6 +18,8 @@ export const isRecommendedCommand = command => recommendedCommands.has(command)
 export function setRecommendationNumbers(items) { visibleNumbers = items }
 export const resolveRecommendedNumber = no => visibleNumbers.find(item => item.no === no)?.id
 
+export { isDefaultRecommendation } from './view/widgetView.js'
+
 // 홈의 카드 번호까지 예약하되, 아직 펼치지 않은 카드 내부 번호는 사용하지 않는다.
 export function homeNumbers(home) {
   return [
@@ -69,6 +71,12 @@ export function recommendationPayload(model, doc, location, meta) {
       ...(widget.tabIds ?? []), widget.pager?.prevId, widget.pager?.nextId, widget.rank?.nextId,
     ]),
     ...(meta?.sections ?? []).flatMap(section => section.tabIds ?? []),
+    ...(meta?.sections ?? []).filter(section => section.role === 'info').flatMap(section => section.actionIds ?? []),
+    ...(meta?.widgets ?? []).filter(widget => ['weather', 'stock', 'rank'].includes(widget.kind))
+      .flatMap(widget => [widget.key, widget.sectionKey, ...(widget.items ?? []).map(item => item.id),
+        ...(widget.rank?.items ?? []).map(item => item.id),
+        ...(meta?.sections ?? []).filter(section => section.actionIds?.includes(widget.sectionKey)
+          || section.actionIds?.includes(widget.key)).flatMap(section => section.actionIds)]),
   ].filter(Boolean))
   const actions = (model.actions ?? []).filter(action => !controls.has(action.id) && safeAction(action, model, doc)
     && (action.kind === 'button' || Array.from(action.label ?? '').length <= 25))
@@ -117,7 +125,9 @@ export function createRecommendationClient({
         if (!candidates.has(item?.id) || seen.has(item.id) || !safeAction(action, currentModel, doc)
           || typeof item.reason !== 'string') return []
         seen.add(item.id)
-        return [{ id: item.id, label: safeLabel(action.label), reason: maskText(item.reason).slice(0, 300) }]
+        return [{ id: item.id, label: safeLabel(action.label), reason: maskText(item.reason).slice(0, 300),
+          ...(typeof (item.reason_type ?? item.reason_kind ?? item.reasonType) === 'string'
+            ? { reason_type: item.reason_type ?? item.reason_kind ?? item.reasonType } : {}) }]
       }).slice(0, 5)
     }).catch(() => { if (version === revision) items.value = [] })
     return pending
