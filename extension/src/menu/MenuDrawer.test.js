@@ -182,6 +182,17 @@ test('T-23 메뉴의 실제 렌더링과 비동기 흐름', async t => {
     assert.ok(root.textContent.includes('검색할 내용을 다시 말해 주세요.'))
   })
 
+  await t.test('연결 실패 후 다시 시도하면 QR을 표시한다', async () => {
+    await mount(() => ({ error: '서버 연결 실패' }))
+    await click('3 휴대폰 연결 QR 열기')
+    assert.ok(root.textContent.includes('웹에서 QR 열기'))
+    respond = () => ({ data: session(11) })
+    await click('QR 다시 만들기')
+    assert.ok(root.querySelector('.sm-qr svg'))
+    assert.ok(!root.textContent.includes('웹에서 QR 열기'))
+    await key('Escape')
+  })
+
   await t.test('QR은 실행 요소를 지운 SVG로 삽입하고 Esc로 세션을 종료한다', async t => {
     const data = session(7)
     data.qr_image = svgImage('<svg xmlns="http://www.w3.org/2000/svg" onload="bad()" viewBox="0 0 30 30"><script>bad()</script><foreignObject><div>bad</div></foreignObject><path onclick="bad()" style="fill:url(https://example.test)" d="M1 1h5v5H1z"/><image href="https://example.test"/></svg>')

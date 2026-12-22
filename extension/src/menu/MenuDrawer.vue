@@ -385,6 +385,7 @@ const qrContainer = ref(null)
 const phoneSession = ref(null)
 const phoneStatus = ref('')
 const phoneNeedsLogin = ref(false)
+const phoneFailed = ref(false)
 let phoneRevision = 0
 let phoneTimer
 
@@ -465,6 +466,7 @@ async function openPhonePairing() {
   const current = phoneRevision
   opened.value = false
   phoneOpened.value = true
+  phoneFailed.value = false
   phoneNeedsLogin.value = false
   phoneStatus.value = 'QR을 만들고 있어요'
   await nextTick()
@@ -486,7 +488,10 @@ async function openPhonePairing() {
     phoneStatus.value = PHONE_SCAN_HINT
     phoneTimer = setTimeout(() => pollPhone(result.data.id, 0, current), 1000)
   } catch (error) {
-    if (current === phoneRevision) phoneStatus.value = error.message
+    if (current === phoneRevision) {
+      phoneFailed.value = !phoneNeedsLogin.value
+      phoneStatus.value = error.message
+    }
   }
 }
 
@@ -739,9 +744,13 @@ onUnmounted(() => document.removeEventListener('DOMContentLoaded', readIntro))
   </section>
   <div v-if="phoneOpened" ref="phoneDialog" class="sm-phone-backdrop" role="dialog" aria-modal="true" aria-label="휴대폰 연결 QR 코드">
     <div class="sm-phone-card">
-      <div v-show="!phoneNeedsLogin" ref="qrContainer" class="sm-qr"></div>
+      <div v-show="phoneSession && !phoneFailed && !phoneNeedsLogin" ref="qrContainer" class="sm-qr"></div>
       <div class="sm-phone-content">
-        <h2>휴대폰으로 QR을 찍어 주세요</h2>
+        <h2>{{ phoneSession && !phoneFailed ? '휴대폰으로 QR을 찍어 주세요' : '휴대폰 연결' }}</h2>
+        <template v-if="phoneFailed">
+          <button type="button" aria-label="QR 다시 만들기" @click="openPhonePairing">QR 다시 만들기</button>
+          <button type="button" @click="openPhoneWeb">웹에서 QR 열기</button>
+        </template>
         <!-- 제목과 같은 기본 안내는 다시 쓰지 않고, 연결됨·오류 같은 바뀐 상태만 보여 준다. -->
         <p role="status">{{ phoneStatus === PHONE_SCAN_HINT ? '' : phoneStatus }}</p>
         <button v-if="phoneNeedsLogin" type="button" aria-label="3-1 로그인하러 가기" @click="openPhoneWeb">
