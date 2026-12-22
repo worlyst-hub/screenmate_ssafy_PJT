@@ -14,12 +14,12 @@
 
 ## 다음 작업 순서
 
-1. 개발 PC에서 NH를 갱신한다. 기존 수정 사항이 있으면 먼저 확인한다. 이전 작업을 임시 보관했다면 `git stash list`와 `git stash show --stat`으로 비교한다. 기존 음성 구현과 충돌할 수 있으므로 일괄 복원하지 않는다.
+1. 개발 PC에서 master를 갱신한다. 기존 수정 사항이 있으면 먼저 확인한다. 이전 작업을 임시 보관했다면 `git stash list`와 `git stash show --stat`으로 비교한다. 기존 음성 구현과 충돌할 수 있으므로 일괄 복원하지 않는다.
 2. Windows Git Bash에서 프로젝트 루트로 이동한 뒤 아래 명령을 실행한다. 새 명령 기록 테이블을 포함해 DB가 갱신된다. 확장은 다시 로드하고 열려 있던 웹페이지를 새로고침한다.
 
 ```bash
 git status --short --branch
-git switch NH && git pull --ff-only origin NH && py setup_screenmate.py
+git switch master && git pull --ff-only origin master && py setup_screenmate.py
 ```
 
 설치가 성공하면 터미널 두 개에서 각각 `backend/venv/Scripts/python.exe backend/manage.py runserver`와 `npm --prefix web run dev`를 실행한다.
@@ -37,8 +37,8 @@ git switch NH && git pull --ff-only origin NH && py setup_screenmate.py
 
 1. Supabase에서 프로젝트를 만들고 Connect에서 **Session pooler**의 PostgreSQL URI를 복사한다. DB 비밀번호의 특수 문자는 URL 인코딩한다. 연결 역할에 스키마 생성 권한이 필요하다. 세션 단위로 검색 경로를 설정하므로 transaction pooler는 사용하지 않는다.
 2. DB에는 전용 screenmate 스키마가 만들어진다. 해당 스키마는 Supabase Data API 노출 목록에서 제외하고 anon, authenticated 역할에 접근 권한을 주지 않는다. 인증과 회원 관리는 Django에서 처리한다.
-3. Render Web Service 등 HTTPS를 종료하고 X-Forwarded-Proto를 덮어쓰는 서버에서 저장소 루트의 Dockerfile로 배포한다. 사용할 브랜치는 NH, 상태 검사 경로는 /api/health/다. 제공되는 무료 플랜의 휴면·용량·사용량 제한을 확인한다. 웹과 API를 따로 배포할 필요가 없다.
-4. Render에서는 New → Blueprint에서 이 저장소의 NH 브랜치와 render.yaml을 선택한다. 무료 플랜인지 확인하고 DATABASE_URL 입력란에만 Session pooler URI를 넣는다. Django SECRET_KEY는 자동 생성된다. 자동 배포는 꺼져 있다. 이 설정은 Supabase DB를 새로 만들지 않는다.
+3. Render Web Service 등 HTTPS를 종료하고 X-Forwarded-Proto를 덮어쓰는 서버에서 저장소 루트의 Dockerfile로 배포한다. 사용할 브랜치는 master, 상태 검사 경로는 /api/health/다. 제공되는 무료 플랜의 휴면·용량·사용량 제한을 확인한다. 웹과 API를 따로 배포할 필요가 없다.
+4. Render에서는 New → Blueprint에서 이 저장소의 master 브랜치와 render.yaml을 선택한다. 무료 플랜인지 확인하고 DATABASE_URL 입력란에만 Session pooler URI를 넣는다. Django SECRET_KEY는 자동 생성된다. 자동 배포는 꺼져 있다. 이 설정은 Supabase DB를 새로 만들지 않는다.
 5. Render의 RENDER_EXTERNAL_URL을 서버 시작 시 읽어 QR과 설치 ZIP에 사용한다. 브라우저에서 배포 주소의 /remote를 열어 로그인하고 QR을 새로 만든다. 휴대폰과 PC 모두 같은 배포 서버를 사용해야 한다. 주소가 바뀌면 /install에서 배포용 확장을 다시 받아 설치한다.
 
 | 변수 | 설정 |
