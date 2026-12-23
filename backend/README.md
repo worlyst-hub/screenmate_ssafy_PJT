@@ -49,14 +49,14 @@ python manage.py runserver
 브라우저용 VITE 변수나 Git에 넣지 마세요. 변경 후 서버를 다시 시작합니다.
 
 - GMS 자유 질문은 `LLM_MOCK=False`가 필요합니다. 교육용 콘솔에서 허용된
-  Chat Completions 모델 ID와 HTTPS 주소를 확인합니다. 서버가
-  `/chat/completions`를 붙이므로 주소에서 그 부분은 제외합니다.
+  모델 ID와 HTTPS 주소를 확인합니다. 서버가
+  `/responses`를 붙이므로 주소에서 그 부분은 제외합니다.
   `POST /api/answers/`에 `{"text":"브라우저란 무엇인가요?"}`를 전송해 확인합니다.
 - 네이버는 NAVER API HUB 웹 문서 검색을 구독한 앱의 ID와 Secret을 사용합니다.
   `GET /api/search/?query=국립국어원`으로 확인합니다.
 - GMS 기본 주소는 `https://gms.ssafy.io/gmsapi/api.openai.com/v1`입니다.
-  녹음은 `/audio/transcriptions`로 보내고, 답변과 AI 요약은 `/chat/completions`에서
-  `gpt-5.4-mini`로 생성합니다. 녹음 질문은 두 모델의 크레딧을 모두 사용합니다.
+  녹음은 `/audio/transcriptions`로 보내고, 답변과 AI 요약은 `/responses`에서
+  `gpt-6-sol`로 생성합니다. 녹음 질문은 두 모델의 크레딧을 모두 사용합니다.
   키보드 입력은 Whisper를 건너뜁니다. `LLM_MOCK=True`면 두 모델의 호출을 모두 끕니다.
   음성 인식에는 Azure 설정이 필요 없습니다.
 - 공개 서버에서는 DEBUG를 끄고 별도 SECRET_KEY를 사용합니다. 실서비스 호출은

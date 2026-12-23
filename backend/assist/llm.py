@@ -30,26 +30,46 @@ def model_config(model_variable="GMS_MODEL"):
     return endpoint, key, model
 
 
+def build_request(model, prompt, text):
+    """모델에 맞는 GMS 경로와 요청 본문을 만든다."""
+    if model.startswith("gpt-6"):
+        # GMS는 gpt-6-sol을 Responses API로 안내한다. 기본 추론은 느려서 끄고, 화면 내용은 저장하지 않게 한다.
+        return "/responses", {
+            "model": model, "instructions": prompt, "input": text,
+            "reasoning": {"effort": "none"}, "store": False,
+        }
+    return "/chat/completions", {"model": model, "messages": [
+        {"role": "developer" if model.startswith("gpt-5") else "system", "content": prompt},
+        {"role": "user", "content": text},
+    ]}
+
+
+def response_text(path, body):
+    if path == "/chat/completions":
+        return body["choices"][0]["message"]["content"]
+    return "".join(
+        part["text"] for item in body["output"] if item.get("type") == "message"
+        for part in item["content"] if part.get("type") == "output_text"
+    )
+
+
 def request_json(config, prompt, data):
     endpoint, key, model = config
+    path, body = build_request(model, prompt, json.dumps(data, ensure_ascii=False))
     try:
         response = requests.post(
-            endpoint + "/chat/completions",
+            endpoint + path,
             headers={"Authorization": "Bearer " + key},
-            json={"model": model, "messages": [
-                {"role": "developer" if model.startswith("gpt-5") else "system", "content": prompt},
-                {"role": "user", "content": json.dumps(data, ensure_ascii=False)},
-            ]},
+            json=body,
             timeout=(4, 12),
             allow_redirects=False,
         )
         response.raise_for_status()
-        content = response.json()["choices"][0]["message"]["content"]
-        result = json.loads(content)
+        result = json.loads(response_text(path, response.json()))
         if not isinstance(result, dict):
             raise ValueError
         return result
-    except (requests.RequestException, ValueError, KeyError, IndexError, TypeError) as error:
+    except (requests.RequestException, ValueError, KeyError, IndexError, TypeError, AttributeError) as error:
         raise LLMUnavailable from error
 
 

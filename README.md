@@ -93,7 +93,7 @@ SSAFY 1학기 최종 관통 프로젝트 (13-pjt, 자율 주제) — "AI 기반 
 ## F. 생성형 AI를 활용한 부분
 
 **서비스 안 (GMS)**
-- GPT-5.4-mini: 페이지 요약, 질문을 검색어로 다듬기, 쉬운 문장 바꾸기, 음성 명령 해석, 관심사 자동 분석. 쉬운 한국어와 JSON 출력을 요청하고, 보내기 전과 받은 뒤에 주민등록번호·휴대폰 번호·이메일 패턴을 가린다
+- GPT-6-Sol: 페이지 요약, 질문을 검색어로 다듬기, 쉬운 문장 바꾸기, 음성 명령 해석, 관심사 자동 분석. 쉬운 한국어와 JSON 출력을 요청하고, 보내기 전과 받은 뒤에 주민등록번호·휴대폰 번호·이메일 패턴을 가린다
 - 문장 바꾸기 결과의 숫자 목록이 원문과 다르면 결과를 보여 주지 않는다 (문맥·단위까지 보장하지는 않음)
 - Whisper: 휴대폰 녹음을 한국어 텍스트로 바꾼다
 - LLM 호출은 Django에서만 하고 키는 서버 `.env`에만 둔다
@@ -124,7 +124,7 @@ SSAFY 1학기 최종 관통 프로젝트 (13-pjt, 자율 주제) — "AI 기반 
 - Back-end: Django 5.2 · Django REST Framework (Python 3.11)
 - Front-end: Vue 3 SPA (Vue Router · Pinia · Axios · Bootstrap 5.3)
 - Chrome 확장 프로그램: Manifest V3 · Vite · Vue 3
-- AI: GMS (GPT-5.4-mini · Whisper)
+- AI: GMS (GPT-6-Sol · Whisper)
 
 ### Git 활용 원칙과 점검 (NF1301)
 
@@ -180,7 +180,7 @@ macOS와 Linux에서는 첫 명령의 파이썬 경로를 `backend/venv/bin/pyth
 ```dotenv
 GMS_API_KEY=
 GMS_BASE_URL=https://gms.ssafy.io/gmsapi/api.openai.com/v1
-GMS_MODEL=gpt-5.4-mini
+GMS_MODEL=gpt-6-sol
 GMS_STT_MODEL=whisper-1
 LLM_MOCK=False
 ```

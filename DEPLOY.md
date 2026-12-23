@@ -49,7 +49,7 @@ git switch master && git pull --ff-only origin master && py setup_screenmate.py
 | LLM_MOCK | auto는 GMS_API_KEY를 등록하면 실제 호출. True는 크레딧 사용 중지 |
 | GMS_API_KEY | 실제 호출 시에만 실행 환경에 저장 |
 | GMS_BASE_URL | https://gms.ssafy.io/gmsapi/api.openai.com/v1 |
-| GMS_MODEL / GMS_STT_MODEL | gpt-5.4-mini / whisper-1 |
+| GMS_MODEL / GMS_STT_MODEL | gpt-6-sol / whisper-1 |
 | NAVER_CLIENT_ID / NAVER_CLIENT_SECRET | 선택. 없으면 검색 링크 사용 |
 
 서버 시작 시 스키마 생성, migrate, 빈 사전 초기화, 정적 파일 수집을 실행한다. 실행 중인 서버의 /api/health/가 200인지, /install에서 ZIP을 받을 수 있는지 확인한다. 로컬 터널용 8142 서버는 이 구성에서 필요 없다. 실제 API 키는 Git, VITE 환경 변수, 빌드 인수, 채팅에 넣지 않는다.
