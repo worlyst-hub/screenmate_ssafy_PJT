@@ -430,6 +430,7 @@ test('쉬운 화면의 실제 컴포넌트와 명령 연결', async t => {
   })
   await t.test('카드는 명령 없이 상세로 이동하고 9개 뒤 더 보기, 0번으로 돌아온다', async () => {
     await mount()
+    assert.ok(root.querySelector('.sm-category .sm-preview'), '골라 보기 카드는 미리보기를 유지한다')
     await choose('자주 쓰는 서비스')
     assert.deepEqual(commands, [])
     assert.equal(root.querySelectorAll('.sm-action').length, 9)
@@ -570,6 +571,11 @@ test('쉬운 화면의 실제 컴포넌트와 명령 연결', async t => {
     assert.equal(root.querySelectorAll('.sm-stock-list li').length, 3)
     root.querySelector('.sm-others > button').click()
     await nextTick()
+    // 더 보기 카드는 이름과 개수만 보여 주고 기사 제목 미리보기는 넣지 않는다.
+    const moreCards = [...root.querySelectorAll('.sm-others .sm-category')]
+    assert.ok(moreCards.length)
+    assert.ok(moreCards.every(card => !card.querySelector('.sm-preview')
+      && card.querySelector('strong').textContent && /^\d+개$/.test(card.querySelector('.sm-category-heading > span').textContent)))
     await choose('오늘의 소식 더 보기')
     assert.ok(root.querySelector('.sm-detail-heading'))
     const tab = root.querySelector('.sm-detail-group button')

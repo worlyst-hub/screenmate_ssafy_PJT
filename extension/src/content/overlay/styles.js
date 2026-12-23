@@ -85,6 +85,8 @@ export const styles = `
   .sm-sprite-clip { overflow: hidden; }
   .sm-category-grid, .sm-info-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
   .sm-easy .sm-category { display: flex; align-items: center; gap: 18px; padding: 0 16px 0 0; text-align: left; min-width: 0; min-height: 116px; border-color: var(--sm-border); border-radius: 24px; box-shadow: 0 2px 8px #1F232808; }
+  .sm-easy .sm-category-compact { min-height: 88px; }
+  .sm-category-compact .sm-category-heading { align-items: center; }
   .sm-category-band { display: flex; align-items: center; justify-content: center; align-self: stretch; padding: 16px; background: var(--sm-accent-soft); border-radius: 23px 0 0 23px; }
   .sm-category-text { flex: 1; min-width: 0; padding: 16px 0; }
   .sm-category-heading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
