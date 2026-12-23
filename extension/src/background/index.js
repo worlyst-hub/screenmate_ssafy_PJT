@@ -4,11 +4,13 @@ import { MESSAGE_TYPES, receiveMessage, sendMessage, sendToTab } from '../shared
 import { validatePageModel } from '../shared/schema.js'
 import { assistRequest, postAssist } from './api.js'
 import { createPhonePairHandler } from './phone.js'
+import { createTalkHandler } from './talk.js'
 
 const offscreenPath = 'src/offscreen/index.html'
 const microphonePath = 'src/offscreen/microphone.html'
 let creatingOffscreen
 let speechRevision = 0
+const talk = createTalkHandler(chrome.storage.session, postAssist)
 
 async function summarize(page) {
   if (!validatePageModel(page).ok) return { error: '페이지 읽기 형식이 올바르지 않아요.' }
@@ -38,9 +40,13 @@ async function ensureOffscreen() {
 
 async function speak(payload) {
   const current = ++speechRevision
+  chrome.tts.stop()
+  if (await hasOffscreen()) {
+    if (current !== speechRevision) return { cancelled: true }
+    await sendMessage(MESSAGE_TYPES.SPEAK, { offscreen: true, stop: true })
+  }
+  if (current !== speechRevision) return { cancelled: true }
   if (payload?.stop) {
-    chrome.tts.stop()
-    if (await hasOffscreen()) await sendMessage(MESSAGE_TYPES.SPEAK, { offscreen: true, stop: true })
     return { ok: true }
   }
   const text = payload?.text
@@ -80,6 +86,8 @@ async function speak(payload) {
 }
 
 async function voiceSearch(payload, sender) {
+  if (payload?.cancelAnswer) return talk.cancel(sender)
+  if (payload?.displayedAnswer) return talk.acknowledge(payload, sender)
   if (payload?.openMicrophone && Number.isInteger(sender.tab?.id)) {
     if (!payload.microphoneId) return { ok: false }
     const url = chrome.runtime.getURL(microphonePath) + '?' + new URLSearchParams({
@@ -105,13 +113,7 @@ async function voiceSearch(payload, sender) {
     return response.ok ? { data: { query: result.query } } : { error: result.detail ?? '검색할 내용을 다시 말해 주세요.' }
   }
   if (typeof payload?.question === 'string') {
-    const body = { text: payload.question }
-    if (payload.page && Array.isArray(payload.page.blocks) && payload.page.blocks.length) {
-      body.page = { title: payload.page.title, blocks: payload.page.blocks }
-    }
-    const response = await postAssist('/answers/', body, 18000)
-    const result = await response.json()
-    return response.ok ? { data: result } : { error: result.detail ?? 'AI 답변을 받지 못했어요.' }
+    return talk.ask(payload, sender)
   }
   if (typeof payload?.query === 'string') {
     const query = payload.query.trim().slice(0, 200)
@@ -157,7 +159,7 @@ const phonePair = createPhonePairHandler(chrome.storage.session, assistRequest, 
     throw new Error('Invalid ScreenMate origin')
   }
   await chrome.tabs.create({ url: new URL('/remote', web).href })
-})
+}, tab => talk.clear(tab))
 receiveMessage(({ payload }, sender, reply) => {
   phonePair.handle(payload, sender).then(reply, () => reply({ error: '휴대폰 연결 상태를 저장하지 못했어요. 다시 시도해 주세요.' }))
   return true

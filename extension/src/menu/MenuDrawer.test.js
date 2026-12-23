@@ -74,14 +74,14 @@ test('T-23 메뉴의 실제 렌더링과 비동기 흐름', async t => {
   }
   const menuSettings = shallowRef()
   let getPageModel
-  async function mount(handler = () => ({ ok: true }), pageReader = () => ({ blocks: [{ text: '화면 글' }] })) {
+  async function mount(handler = () => ({ ok: true }), pageReader = () => ({ blocks: [{ text: '화면 글' }] }), run = async () => ({ ok: true })) {
     app?.unmount()
     calls.length = 0
     respond = handler
     getPageModel = pageReader
     overlay = false
     app = createApp(MenuDrawer, { ctx: {
-      menuSettings, hasBadges: () => true, runCommand: async cmd => { executed.push(cmd); return { ok: true } },
+      menuSettings, hasBadges: () => true, runCommand: async cmd => { executed.push(cmd); return run(cmd) },
       toggleOverlay: () => { overlay = !overlay }, isOverlayOpen: () => overlay,
       getPageModel: () => getPageModel(),
     } })
@@ -248,7 +248,7 @@ test('T-23 메뉴의 실제 렌더링과 비동기 흐름', async t => {
     pending.resolve({data:{status:'ok'}})
     await flush()
     assert.ok(root.querySelector('.sm-qr svg'))
-    assert.deepEqual(calls.filter(c => c.payload.action !== 'resume').map(c => c.payload.action), ['create','health','create'])
+    assert.deepEqual(calls.filter(c => c.type === MESSAGE_TYPES.PHONE_PAIR && c.payload.action !== 'resume').map(c => c.payload.action), ['create','health','create'])
     await key('Escape')
   })
 
@@ -317,6 +317,77 @@ test('T-23 메뉴의 실제 렌더링과 비동기 흐름', async t => {
     await transcript('7번 클릭해 주세요.')
     assert.deepEqual(executed, [{ action: 'OPEN', target: '7' }])
     assert.ok(!calls.some(({payload}) => payload.refine || payload.question))
+  })
+
+  await t.test('표시한 답변만 확인하고 신경망 음성을 요청하며 새 말에 이전 읽기를 멈춘다', async () => {
+    await mount(({ payload }) => payload.question ? { data: { answer: 'AI 답변' }, talkId: '표시 번호' } : { ok: true })
+    await transcript('질문입니다')
+    assert.ok(root.textContent.includes('AI 답변'))
+    assert.deepEqual(calls.find(({ payload }) => payload.displayedAnswer)?.payload, { displayedAnswer: '표시 번호' })
+    assert.deepEqual(calls.find(({ type, payload }) => type === MESSAGE_TYPES.SPEAK && payload.text)?.payload, { text: 'AI 답변' })
+    const count = calls.length
+    await transcript('아래로')
+    const recent = calls.slice(count)
+    assert.ok(recent.some(({ type, payload }) => type === MESSAGE_TYPES.SPEAK && payload.stop))
+    assert.ok(recent.some(({ payload }) => payload.cancelAnswer))
+  })
+
+  await t.test('이전 답변과 서버에서 취소한 답변은 표시 확인도 재생도 하지 않는다', async () => {
+    const old = deferred()
+    await mount(({ payload }) => payload.question === '옛 질문' ? old.promise
+      : payload.question ? { data: { answer: '새 답변' }, talkId: '새 번호' } : { ok: true })
+    await transcript('옛 질문')
+    await transcript('새 질문')
+    old.resolve({ data: { answer: '늦은 답변' }, talkId: '옛 번호' })
+    await flush()
+    assert.deepEqual(calls.filter(({ payload }) => payload.displayedAnswer).map(({ payload }) => payload.displayedAnswer), ['새 번호'])
+    assert.ok(!calls.some(({ payload }) => payload.text === '늦은 답변'))
+    respond = ({ payload }) => payload.question ? { cancelled: true } : { ok: true }
+    await transcript('취소할 질문')
+    assert.ok(!root.textContent.includes('답변을 받지 못했어요.'))
+  })
+
+  await t.test('서버 요약은 신경망 음성, 기기에서 고른 문장은 로컬 전용으로 읽는다', async () => {
+    const page = { title: '안내', blocks: [{ type: 'paragraph', text: '오늘부터 신청할 수 있어요. 준비물을 확인해 주세요.' }] }
+    for (const server of [true, false]) {
+      await mount(({ type }) => type === MESSAGE_TYPES.PAGE_PARSED
+        ? server ? { data: { title: '안내', sentences: ['서버 요약'] } } : { error: '서버 실패' }
+        : { ok: true }, () => page)
+      await transcript('요약해줘')
+      const playback = calls.filter(({ type, payload }) => type === MESSAGE_TYPES.SPEAK && payload.text)
+      assert.equal(playback.length, 1)
+      assert.equal(playback[0].payload.localOnly, !server)
+      assert.equal(playback[0].payload.preferLocal, undefined)
+    }
+  })
+
+  await t.test('명령 실행을 먼저 마친 뒤 확인·실패를 읽고 음성 재생 완료는 기다리지 않는다', async () => {
+    for (const result of [{ ok: true }, { ok: false, needsConfirm: true }, { ok: false, message: '버튼을 찾지 못했어요.' }]) {
+      const execution = deferred(), playback = deferred()
+      await mount(({ type, payload }) => type === MESSAGE_TYPES.SPEAK && payload.text ? playback.promise : { ok: true },
+        undefined, () => execution.promise)
+      await transcript('1번 눌러줘')
+      assert.ok(!calls.some(({ type, payload }) => type === MESSAGE_TYPES.SPEAK && payload.text))
+      execution.resolve(result)
+      await flush()
+      const spoken = calls.find(({ type, payload }) => type === MESSAGE_TYPES.SPEAK && payload.text)
+      assert.ok(spoken)
+      assert.equal(spoken.payload.localOnly, undefined)
+      if (result.needsConfirm) assert.equal(spoken.payload.text, '화면에서 한 번 더 확인해 주세요.')
+      else if (!result.ok) assert.ok(root.textContent.includes(spoken.payload.text))
+      else assert.equal(spoken.payload.text, '네, 1번을 열게요.')
+      const before = calls.length
+      app.unmount(); app = null
+      await flush()
+      assert.ok(!calls.slice(before).some(({ type, payload }) => type === MESSAGE_TYPES.SPEAK && payload.stop))
+      playback.resolve({ ok: true })
+    }
+  })
+
+  await t.test('화면 버튼을 손으로 눌렀을 때 명령 대답은 읽지 않는다', async () => {
+    await mount()
+    await click('1 쉬운 화면 켜기')
+    assert.ok(!calls.some(({ type, payload }) => type === MESSAGE_TYPES.SPEAK && payload.text))
   })
 
   await t.test('휴대폰에서 새 번호 명령을 보내면 이전 답변을 지우고 실행한다', async t => {

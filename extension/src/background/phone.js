@@ -51,7 +51,7 @@ export async function handlePhonePair(payload, request, openWeb) {
 }
 
 // 네트워크 응답을 기다리는 동안에는 잠그지 않고, 탭별 상태 읽기·쓰기만 순서대로 처리한다.
-export function createPhonePairHandler(storage, request, openWeb) {
+export function createPhonePairHandler(storage, request, openWeb, clearTalk = async () => {}) {
   const states = new Map()
   const writes = new Map()
   const key = tab => 'sm_phone_' + tab
@@ -77,6 +77,7 @@ export function createPhonePairHandler(storage, request, openWeb) {
 
   async function clear(tab) {
     states.set(tab, { id: null })
+    await clearTalk(tab)
     await storage.remove(key(tab))
   }
 

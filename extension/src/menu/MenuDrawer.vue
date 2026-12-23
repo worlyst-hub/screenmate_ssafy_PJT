@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { voiceCommand } from './voice-command.js'
+import { commandReply } from './command-reply.js'
 import { glossary } from './glossary.js'
 import { collectPage, localHighlights } from './readable-page.js'
 import { MESSAGE_TYPES, receiveMessage, sendMessage } from '../shared/messages.js'
@@ -207,6 +208,13 @@ function resetQuestion() {
   microphoneId = null
   ++requestRevision
   answer.value = searchStatus.value = searchLink.value = ''
+  void sendMessage(MESSAGE_TYPES.SPEECH_TEXT, { cancelAnswer: true }).catch(() => {})
+}
+
+// AI 답변과 같은 목소리로 읽는다. 신경망 음성이 안 되면 Chrome 음성이 이어받는다.
+function speakCommand(command, result) {
+  const text = commandReply(command, result)
+  if (text) void sendMessage(MESSAGE_TYPES.SPEAK, { text }).catch(() => {})
 }
 
 async function respondToSpeech(text, current) {
@@ -220,14 +228,18 @@ async function respondToSpeech(text, current) {
     if (command.action === 'SUMMARIZE') return read()
     if (command.action === 'OPEN' && !ctx.isOverlayOpen() && !ctx.hasBadges?.()) {
       searchStatus.value = '먼저 쉬운 화면을 켜고 보이는 번호를 말해 주세요.'
+      speakCommand(command, { message: searchStatus.value })
       return
     }
     if (command.action === 'ZOOM' && !ctx.isOverlayOpen()) ctx.openOverlay()
     void sendMessage(MESSAGE_TYPES.SPEECH_TEXT, { recordAction: command.action }).catch(() => {})
-    const result = await ctx.runCommand(command)
+    let result
+    try { result = await ctx.runCommand(command) }
+    catch { result = { message: '요청을 처리하지 못했어요. 다시 말해 주세요.' } }
     if (current !== requestRevision) return
     if (result?.ok || result?.needsConfirm) opened.value = false
     else searchStatus.value = result?.message || '현재 화면의 번호를 확인해 주세요.'
+    speakCommand(command, result)
     return
   }
   searchStatus.value = '답변을 준비하고 있어요.'
@@ -241,11 +253,14 @@ async function respondToSpeech(text, current) {
   }
   if (current !== requestRevision || disposed) return
   const result = await sendMessage(MESSAGE_TYPES.SPEECH_TEXT, payload)
-  if (current !== requestRevision) return
+  if (current !== requestRevision || disposed || result?.cancelled) return
   if (result?.data?.answer) {
     searchStatus.value = ''
     answer.value = result.data.answer
-    void sendMessage(MESSAGE_TYPES.SPEAK, { text: answer.value, preferLocal: true }).catch(() => {})
+    await nextTick()
+    if (current !== requestRevision || disposed) return
+    if (result.talkId) void sendMessage(MESSAGE_TYPES.SPEECH_TEXT, { displayedAnswer: result.talkId }).catch(() => {})
+    void sendMessage(MESSAGE_TYPES.SPEAK, { text: answer.value }).catch(() => {})
   } else {
     searchStatus.value = result?.error || '답변을 받지 못했어요.'
     searchLink.value = 'https://search.daum.net/search?' + new URLSearchParams({ q: text })
@@ -325,6 +340,7 @@ function clearPhoneNotice() {
 }
 
 function closePhonePairing(restoreFocus = true) {
+  resetQuestion()
   ++phoneRevision
   clearTimeout(phoneTimer)
   clearPhoneNotice()
@@ -478,6 +494,7 @@ async function openPhoneWeb() {
 
 function openMicrophone() {
   resetQuestion()
+  void sendMessage(MESSAGE_TYPES.SPEAK, { stop: true }).catch(() => {})
   if (busy.value) stop()
   const current = requestRevision
   // 한 번 연 마이크의 결과는 원래 메뉴에서 한 번만 받는다.
@@ -492,6 +509,7 @@ function openMicrophone() {
 function acceptTranscript(text) {
   if (phoneOpened.value) closePhonePairing(false)
   resetQuestion()
+  void sendMessage(MESSAGE_TYPES.SPEAK, { stop: true }).catch(() => {})
   if (busy.value) stop()
   opened.value = true
   const current = requestRevision
@@ -548,7 +566,7 @@ async function read() {
       summary.value = { title: page.title, sentences: [text], method: 'extractive' }
     } else summary.value = result.data
     status.value = summary.value.method === 'extractive' ? '핵심 문장을 골라 읽고 있어요.' : '요약을 읽고 있어요.'
-    const playback = await sendMessage(MESSAGE_TYPES.SPEAK, { text: summary.value.sentences.join(' '), preferLocal: true, localOnly: !result?.data })
+    const playback = await sendMessage(MESSAGE_TYPES.SPEAK, { text: summary.value.sentences.join(' '), localOnly: !result?.data })
     if (current !== revision) return
     if (!playback?.ok) throw Error('음성을 재생하지 못했어요. 화면의 요약을 확인할 수 있어요.')
     status.value = playback.fallback ? '기본 한국어 음성으로 읽었어요.' : '읽어주기가 끝났어요.'
