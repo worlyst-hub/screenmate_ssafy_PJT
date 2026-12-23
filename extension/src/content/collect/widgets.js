@@ -186,14 +186,18 @@ export function collectWidgets({ doc, groups, sections, info, options, tag, sens
 // links: [{ id, label }] 문서 순서. 시간대 그래프 줄("17시 구름많음 4° 19 흐림 0° …")은 쓰지 않는다.
 export function linkWidgets(links) {
   const widgets = []
+  // '비디오'·'눈길' 같은 제목 속 글자는 날씨 상태로 보지 않는다.
+  const weatherState = /(?:^|[^\p{L}\p{N}])(맑음|흐림|구름\s*많음|구름|비|눈)(?=$|[^\p{L}\p{N}])/u
+  const weatherRange = new RegExp(`최[고저]\\s*(?:기온)?\\s*${temperaturePattern.source}`, 'i')
   const weatherLinks = links.filter(link => temperaturePattern.test(link.label)
+    && (weatherState.test(link.label) || weatherRange.test(link.label))
     && !/\d{1,2}\s*시\b/.test(link.label)
     && [...link.label.matchAll(new RegExp(temperaturePattern.source, 'gi'))].length <= 3)
   const first = weatherLinks[0]
   if (first) {
     const text = first.label
     const temp = text.match(temperaturePattern)[0]
-    const state = text.match(/(맑음|흐림|구름\s*많음|구름|비|눈)/)?.[1] || ''
+    const state = text.match(weatherState)?.[1] || ''
     const high = text.match(new RegExp(`최고(?:기온)?\\s*(${temperaturePattern.source})`, 'i'))?.[1] || ''
     const low = text.match(new RegExp(`최저(?:기온)?\\s*(${temperaturePattern.source})`, 'i'))?.[1] || ''
     widgets.push({ key: first.id, sectionKey: first.id, kind: 'weather', role: 'info', title: '날씨',

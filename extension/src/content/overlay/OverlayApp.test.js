@@ -706,6 +706,105 @@ test('쉬운 화면의 실제 컴포넌트와 명령 연결', async t => {
     assert.equal(root.querySelector('.sm-rank h2').textContent, '실시간 트렌드')
   })
 
+  await t.test('T-31 첫 조작 뒤 순위와 내 계정 번호를 고정하고 명시적 변경 때 다시 잰다', async () => {
+    const previousStyle = globalThis.getComputedStyle
+    const previousObserver = globalThis.ResizeObserver
+    let resize
+    globalThis.getComputedStyle = () => ({ paddingBottom: '0' })
+    globalThis.ResizeObserver = class {
+      constructor(callback) { resize = callback }
+      observe() {}
+      disconnect() {}
+    }
+    try {
+      const data = await collectPage({ doc: await loadFixture(t, 'portal-header-shortcuts') })
+      data.meta.pageUrl = 'https://example.test/first'
+      const list = data.meta.widgets.find(widget => widget.role === 'headline')
+      list.tabIds = ['news-tab', 'sports-tab', 'empty-tab']
+      data.model.actions.push(...list.tabIds.map((id, i) => ({ id, label: ['뉴스', '스포츠', '연예'][i] })))
+      data.meta.selectedTabs = ['news-tab']
+      data.meta.tabItems = {
+        'news-tab': list.items,
+        'sports-tab': list.items.map((item, i) => ({ ...item, id: `sport-${i}`, title: `스포츠 기사 ${i}` })),
+      }
+      data.meta.widgets.push({ key: 'trend', kind: 'rank', title: '실시간 트렌드', role: 'info',
+        tabIds: [], rank: { items: Array.from({ length: 10 }, (_, i) => ({
+          no: i + 1, text: `순위 ${i + 1}`, href: `https://example.test/trend/${i + 1}`,
+        })) } })
+      await mount(data)
+      const count = () => root.querySelectorAll('.sm-rank-line').length
+      const account = () => root.querySelector('.sm-account-actions button')
+      const accountNo = () => +account().querySelector('.sm-action-no').textContent
+      const accountId = data.meta.accounts.find(id => data.model.actions.find(action => action.id === id)?.label === '로그인')
+      // 각 줄을 50px로 가정하고, 왼쪽 기사 높이만 바꾸어 실제 측정 경로를 실행한다.
+      let targetRows = 5
+      const measure = async () => {
+        const main = root.querySelector('.sm-widget-main > .sm-widget')
+        const rank = root.querySelector('.sm-widget-side > .sm-rank')
+        const lines = rank.querySelector('.sm-rank-list')
+        lines.getBoundingClientRect = () => ({ height: count() * 50 - 10, bottom: count() * 50 })
+        rank.getBoundingClientRect = () => ({ bottom: count() * 50 })
+        rank.parentElement.lastElementChild.getBoundingClientRect = () => ({ bottom: count() * 50 + 100 })
+        main.lastElementChild.getBoundingClientRect = () => ({ bottom: targetRows * 50 + 100 })
+        main.dispatchEvent(new dom.window.Event('load'))
+        for (let step = 0; step < 4; step += 1) await nextTick()
+      }
+      await measure()
+      assert.equal(count(), 5)
+      const originalNo = accountNo()
+      button('스포츠').click()
+      await nextTick()
+      targetRows = 6
+      await measure()
+      assert.equal(count(), 5)
+      assert.equal(accountNo(), originalNo)
+      assert.equal(await controls.resolveNumber(originalNo, 'OPEN'), accountId)
+      button('연예').click()
+      app._instance.props.meta = { ...data.meta, revision: 1 }
+      await nextTick()
+      await measure()
+      assert.equal(count(), 5, '미저장 탭 실행 후 재수집도 줄 수를 유지한다')
+      assert.equal(accountNo(), originalNo)
+
+      button('새로 고침').click()
+      app._instance.props.meta = { ...data.meta, revision: 2 }
+      await nextTick()
+      await measure()
+      assert.equal(count(), 6, '새로 고침은 다시 측정한다')
+      assert.equal(accountNo(), originalNo + 1)
+
+      await controls.resolveNumber(accountNo(), 'OPEN')
+      targetRows = 7
+      await measure()
+      assert.equal(count(), 6, '음성 번호 조작도 고정한다')
+      app._instance.props.meta = { ...data.meta, pageUrl: 'https://example.test/second', revision: 3 }
+      await nextTick()
+      await measure()
+      assert.equal(count(), 7, '주소 변경은 다시 측정한다')
+
+      account().click()
+      targetRows = 8
+      await measure()
+      assert.equal(count(), 7, '번호 버튼 클릭도 고정한다')
+      resize([{ contentRect: { width: 1200 } }])
+      await measure()
+      assert.equal(count(), 8, '같은 넓은 화면 구간의 폭 변경도 다시 측정한다')
+
+      root.querySelector('.sm-page-search input').dispatchEvent(new dom.window.KeyboardEvent('keydown', { bubbles: true, key: 'a' }))
+      targetRows = 9
+      await measure()
+      assert.equal(count(), 8, '키보드 조작도 고정한다')
+      button('글자 키우기').click()
+      await measure()
+      assert.equal(count(), 9, '글자 배율 변경은 다시 측정한다')
+    } finally {
+      if (previousStyle) globalThis.getComputedStyle = previousStyle
+      else delete globalThis.getComputedStyle
+      if (previousObserver) globalThis.ResizeObserver = previousObserver
+      else delete globalThis.ResizeObserver
+    }
+  })
+
   await t.test('T-28 고대비·좁은 폭의 배치와 입체 버튼·말줄임 CSS를 확인한다', async () => {
     const style = dom.window.document.createElement('style')
     style.textContent = styles

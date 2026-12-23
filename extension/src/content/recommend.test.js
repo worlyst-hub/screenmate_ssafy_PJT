@@ -179,6 +179,38 @@ test('응답을 기다리는 사이 사라진 id를 버린다', async t => {
   assert.deepEqual(state.value, [])
 })
 
+test('T-31 검색창이 있으면 검색 기능·제출 버튼 추천만 제외하고 검색창 변경도 반영한다', async t => {
+  const { model, doc, location } = page(t)
+  const ids = ['search-function', 'search-submit', 'other-submit', 'mail']
+  model.actions = ids.map(id => {
+    const button = doc.createElement('button')
+    button.dataset.smId = id
+    doc.body.append(button)
+    return { id, kind: 'button', label: id }
+  })
+  const state = { value: [] }
+  const client = createRecommendationClient({ doc, location, items: state, send: async () => ({
+    ok: true, items: ids.map(id => ({ id, reason: '자주 쓰는 기능이에요',
+      function_type: id === 'search-function' ? 'search' : 'other' })),
+  }) })
+  const check = async expected => {
+    await client.refresh(model)
+    assert.deepEqual(state.value.map(item => item.id), expected)
+  }
+  await check(ids)
+  model.inputs = [{ id: 'i1', kind: 'search', sensitive: false, submit_id: 'search-submit' },
+    { id: 'i2', kind: 'search', submit_id: 'other-submit' }]
+  await check(['mail'])
+  model.inputs = [{ id: 'i1', kind: 'search', sensitive: true, submit_id: 'search-submit' }]
+  await check(ids)
+  model.inputs = [{ id: 'i1', kind: 'text', submit_id: 'search-submit' }]
+  await check(ids)
+  model.inputs = [{ id: 'i1', kind: 'search' }]
+  await check(['search-submit', 'other-submit', 'mail'])
+  model.inputs = []
+  await check(ids)
+})
+
 test('추천은 같은 id의 현재 번호를 재사용하고 새 기능은 예약된 번호 뒤에 붙인다', () => {
   assert.deepEqual(numberRecommendations([{ id: 'a1' }, { id: 'a2' }], [
     { no: 1, kind: 'action', target: 'a1' }, { no: 2, kind: 'card', target: 'section' },

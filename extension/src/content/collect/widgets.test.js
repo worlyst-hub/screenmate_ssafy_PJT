@@ -2,6 +2,32 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { collectPage } from './index.js'
 import { loadFixture } from './fixture.js'
+import { linkWidgets } from './widgets.js'
+
+test('T-31 온도만 있는 기사·동영상 제목은 날씨 링크가 아니다', () => {
+  for (const label of [
+    '[날씨] 서울 33℃·구미 37℃, 전국 폭염·소나기...내일은 중부 중심 폭우',
+    '서울 33℃ 비디오 보기', '서울 33℃ 기록에 눈길', '현재 6.5°C',
+    '최고 인기 영상 서울 33℃',
+  ]) assert.deepEqual(linkWidgets([{ id: 'news', label }]), [], label)
+  const widgets = linkWidgets([
+    { id: 'news', label: '[날씨] 서울 33℃·구미 37℃, 전국 폭염·소나기' },
+    { id: 'weather', label: '5.2° 맑음 최저기온 -3° 최고기온 6°' },
+  ])
+  assert.equal(widgets[0].key, 'weather')
+  assert.deepEqual(widgets[0].weather, { temp: '5.2°', state: '맑음', high: '6°', low: '-3°', extra: '' })
+})
+
+test('T-31 날씨 상태 또는 최고·최저 기온이 있으면 날씨 링크로 유지한다', () => {
+  for (const state of ['맑음', '흐림', '구름', '구름많음', '비', '눈']) {
+    const [widget] = linkWidgets([{ id: 'weather', label: `6.5°C ${state}` }])
+    assert.equal(widget.weather.temp, '6.5°C')
+    assert.equal(widget.weather.state, state)
+  }
+  for (const range of ['최고 8°', '최저기온 -3°']) {
+    assert.equal(linkWidgets([{ id: 'weather', label: `6.5°C ${range}` }])[0].kind, 'weather')
+  }
+})
 
 test('위젯: 제목·출처·사진과 넘기기 조작을 수집한다', async t => {
   const doc = await loadFixture(t, 'easy-widgets')

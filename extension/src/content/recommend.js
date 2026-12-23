@@ -109,7 +109,9 @@ export function createRecommendationClient({
     const payload = recommendationPayload(model, doc, location, meta)
     // 쿼리는 전송하지 않지만 같은 경로의 다른 검색 화면으로 바뀐 것은 구별한다.
     const address = location.href
-    const key = JSON.stringify([address, payload])
+    // 검색창이 생기거나 사라지면 같은 추천 응답도 표시 대상이 달라진다.
+    const searches = (model.inputs ?? []).filter(input => input.kind === 'search' && !input.sensitive)
+    const key = JSON.stringify([address, payload, searches.map(input => [input.id, input.submit_id])])
     if (key === previousKey && expires > now()) return pending
     previousKey = key
     expires = now() + 60000
@@ -119,8 +121,11 @@ export function createRecommendationClient({
     pending = Promise.resolve().then(() => send(MESSAGE_TYPES.RECOMMEND, payload)).then(result => {
       if (version !== revision || location.href !== address) return
       const candidates = new Set(payload.actions.map(action => action.id))
+      const currentSearches = (currentModel.inputs ?? []).filter(input => input.kind === 'search' && !input.sensitive)
+      const searchButtons = new Set(currentSearches.map(input => input.submit_id).filter(Boolean))
       const seen = new Set()
       items.value = (result?.ok && Array.isArray(result.items) ? result.items : []).flatMap(item => {
+        if (currentSearches.length && (item?.function_type === 'search' || searchButtons.has(item?.id))) return []
         const action = currentModel.actions.find(action => action.id === item?.id)
         if (!candidates.has(item?.id) || seen.has(item.id) || !safeAction(action, currentModel, doc)
           || typeof item.reason !== 'string') return []

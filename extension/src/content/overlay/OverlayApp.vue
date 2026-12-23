@@ -36,6 +36,7 @@ const model = computed(() => snapshot.value.model)
 const meta = computed(() => snapshot.value.meta)
 function refresh() {
   refreshRequested = true
+  resetRank()
   props.runCommand.refresh?.()
 }
 const root = ref(null)
@@ -59,7 +60,16 @@ const confirmation = ref(null)
 const size = computed(() => width.value / scale.value >= 1000 ? 'wide' : width.value / scale.value >= 650 ? 'mid' : 'narrow')
 // 실시간 순위 줄 수: 넓은 화면에서 오른쪽 칸 높이가 왼쪽 기사 목록과 맞도록 잰다(좁으면 5줄).
 const rankLimit = ref(5)
+let rankLocked = false
+const rankLockEvents = ['pointerdown', 'keydown', 'click', 'input']
+// 조작 뒤 이미지 로딩이나 재수집으로 뒤쪽 버튼 번호가 밀리지 않게 한다.
+function lockRank() { rankLocked = true }
+function resetRank() {
+  rankLocked = false
+  void nextTick(fitRank)
+}
 function fitRank() {
+  if (rankLocked) return
   const main = root.value?.querySelector('.sm-widget-main > .sm-widget')
   const rank = root.value?.querySelector('.sm-widget-side > .sm-rank')
   const list = rank?.querySelector('.sm-rank-list')
@@ -134,6 +144,7 @@ const theme = computed(() => {
 const address = computed(() => meta.value?.pageUrl ?? model.value?.url)
 watch(address, (value, previous) => {
   if (value === previous) return
+  resetRank()
   screen.value = 'home'
   expanded.value = {}
   positions.clear()
@@ -151,6 +162,7 @@ onMounted(() => {
       const numbers = view.value?.screen === 'home' && widgetView.value ? widgetView.value.numbers : view.value?.numbers
       const item = numbers?.find(item => item.no === no)
       if (!item) return undefined
+      lockRank()
       if (['action', 'tab'].includes(item.kind)) {
         if (action === 'OPEN' && selectCachedTab(item.target)) return true
         return item.target
@@ -188,6 +200,7 @@ onMounted(() => {
   })
   const overlay = root.value.closest('.sm-overlay')
   if (overlay) overlay.dataset.size = size.value
+  for (const event of rankLockEvents) root.value.addEventListener(event, lockRank, true)
   // 기사 사진이 늦게 뜨면 왼쪽 목록 높이가 바뀌므로 순위 줄 수를 다시 잰다.
   root.value.addEventListener('load', () => nextTick(fitRank), true)
   if (typeof ResizeObserver !== 'undefined') {
@@ -197,8 +210,10 @@ onMounted(() => {
     observer.observe(overlay ?? root.value)
   }
 })
-watch([width, scale, () => meta.value, rankLimit, screen], () => nextTick(fitRank), { flush: 'post' })
+watch([width, scale], resetRank, { flush: 'post' })
+watch([() => meta.value, rankLimit, screen], () => nextTick(fitRank), { flush: 'post' })
 onBeforeUnmount(() => {
+  for (const event of rankLockEvents) root.value?.removeEventListener(event, lockRank, true)
   observer?.disconnect()
   disconnectControls?.()
   clearTimeout(statusTimer)
