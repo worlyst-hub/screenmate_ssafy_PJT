@@ -8,6 +8,7 @@ import {
 } from './mount.js'
 import { showBadges } from './badges.js'
 import { runCommand } from './executor.js'
+import { isArticlePage } from './article.js'
 import { collectPage } from './collect/index.js'
 import { preloadTabs, withActionMemory, cacheSelectedTabs } from './preload.js'
 import { shallowRef } from 'vue'
@@ -23,6 +24,7 @@ let preloadTask = Promise.resolve()
 let commandTimer = null
 let previousAddress = ''
 let addressTimer = null
+let keepForNextPage = false
 let interests = null
 let interestsVersion = 0
 const menuSettings = shallowRef(undefined)
@@ -138,6 +140,7 @@ function openOverlay() {
 }
 
 function closeOverlay() {
+  keepForNextPage = false
   clearBadges()
   collectionVersion += 1
   preloadController?.abort()
@@ -274,13 +277,18 @@ const { menu } = createHost()
 mountMenu(menu, ctx)
 
 // Only the current tab may restore its own easy view after a full navigation.
+// 기사는 원본 그대로 보여 준다. 켜 둔 상태는 기억해 두었다가 기사가 아닌 페이지로 가면 이어서 연다.
 window.addEventListener('pagehide', () => {
-  if (isOverlayOpen()) {
+  if (isOverlayOpen() || keepForNextPage) {
     void sendMessage(MESSAGE_TYPES.SET_MODE, { remember: true }).catch(() => {})
   }
 })
 void sendMessage(MESSAGE_TYPES.SET_MODE, { restore: true }).then(async result => {
   if (result?.restore) {
+    if (isArticlePage()) {
+      keepForNextPage = true
+      return
+    }
     await preferencesReady
     if (!badges && !isOverlayOpen()) openOverlay()
   }
