@@ -242,6 +242,8 @@ test('T-23 메뉴의 실제 렌더링과 비동기 흐름', async t => {
       await click('3 휴대폰 연결 QR 열기')
       timers.tick(1000)
       await flush()
+      assert.equal(root.querySelector('.sm-qr').style.display, 'none')
+      assert.equal(!!root.querySelector('[aria-label="QR 다시 만들기"]'), status !== 401)
       const count = calls.length
       timers.tick(5000)
       await flush()

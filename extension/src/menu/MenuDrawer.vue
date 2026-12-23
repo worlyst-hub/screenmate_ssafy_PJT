@@ -330,8 +330,10 @@ async function pollPhone(id, after, current) {
       phoneNeedsLogin.value = result?.status === 401
       if (phoneNeedsLogin.value) phoneStatus.value = 'ScreenMate 웹에서 먼저 로그인해 주세요'
       if ([401, 404, 410].includes(result?.status)) {
+        phoneSession.value = null
+        qrContainer.value?.replaceChildren()
+        phoneFailed.value = !phoneNeedsLogin.value
         if (!phoneOpened.value) {
-          phoneSession.value = null
           searchStatus.value = '휴대폰 연결이 끝났어요. 다시 연결해 주세요.'
         }
         return
