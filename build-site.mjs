@@ -13,6 +13,7 @@ for (const cwd of ['web', 'extension']) {
 }
 const path = 'extension/dist/manifest.json'
 const manifest = JSON.parse(readFileSync(path))
+manifest.name = 'ScreenMate 배포용'
 manifest.host_permissions = [origin + '/*']
 manifest.externally_connectable.matches = [origin + '/*']
 writeFileSync(path, JSON.stringify(manifest, null, 2))

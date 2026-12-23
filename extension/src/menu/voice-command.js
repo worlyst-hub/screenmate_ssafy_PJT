@@ -4,7 +4,9 @@ export function voiceCommand(input) {
   if (/^뒤로(가|가줘)?$/.test(text)) return { action: 'BACK' }
   const search = input.trim().match(/^(.+?)\s*검색\s*해\s*줘[.!]*$/)
   if (search?.[1].trim()) return { action: 'SEARCH', query: search[1].trim() }
-  const number = text.match(/^([1-9]\d?)번(열어줘|눌러줘|클릭|선택)?$/)
+  const digits = '영일이삼사오육칠팔구'
+  const numbered = text.replace(/^([일이삼사오육칠팔구])번/, (_, digit) => digits.indexOf(digit) + '번')
+  const number = numbered.match(/^([1-9]\d?)번(?:을)?(열어줘|눌러(?:줘|주세요)?|클릭(?:해줘)?|선택(?:해줘)?)?$/)
   if (number) return { action: 'OPEN', target: number[1] }
   if (/^글(자|씨)(를)?(크게|키워줘)$/.test(text)) return { action: 'ZOOM', direction: 'in' }
   if (/^글(자|씨)(를)?(작게|줄여줘)$/.test(text)) return { action: 'ZOOM', direction: 'out' }

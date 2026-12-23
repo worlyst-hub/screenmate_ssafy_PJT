@@ -71,7 +71,7 @@ class GMSIntegrationTests(APITestCase):
         with patch.dict("os.environ", NAVER_CLIENT_ID="", NAVER_CLIENT_SECRET=""):
             response = self.client.get("/api/search/", {"query": "C++ & AI"})
         self.assertEqual(response.data["provider"], "link")
-        self.assertIn("C%2B%2B+%26+AI", response.data["items"][0]["url"])
+        self.assertEqual(response.data["items"][0]["url"], "https://search.daum.net/search?q=C%2B%2B+%26+AI")
         post.assert_not_called()
 
     def test_guest_cannot_spend_credits(self, post):

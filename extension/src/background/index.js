@@ -108,7 +108,7 @@ async function voiceSearch(payload, sender) {
     if (!query) return { error: '검색어를 입력해 주세요.' }
     const response = await assistRequest('/search/?' + new URLSearchParams({ query }))
     const result = await response.json()
-    return response.ok ? { data: result } : { error: result.detail ?? '네이버 검색에 실패했어요.' }
+    return response.ok ? { data: result } : { error: result.detail ?? '다음 검색에 실패했어요.' }
   }
   const microphone = chrome.runtime.getURL(microphonePath)
   if (!sender.url?.startsWith(microphone + '?') || !Number.isInteger(payload?.sourceTab) ||

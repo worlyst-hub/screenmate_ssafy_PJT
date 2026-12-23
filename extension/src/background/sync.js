@@ -77,6 +77,7 @@ export function createSettingsSync({
       || message?.type !== MESSAGE_TYPES.SETTINGS_UPDATED) return { ok: false }
     const payload = message.payload ?? {}
     if (typeof payload !== 'object' || Array.isArray(payload)) return { ok: false }
+    if (payload.checkVersion === true) return { ok: true, version: chromeApi.runtime.getManifest().version }
     if (Object.hasOwn(payload, 'token')) {
       const token = payload.token
       if (token !== null && (typeof token !== 'string' || token.length < 1 || token.length > 40 || /[^a-zA-Z0-9]/.test(token))) {

@@ -115,6 +115,7 @@ async function poll(id, after, current) {
     if (data.items.length) {
       const last = data.items.at(-1)
       after = last.id
+      results.value = []
       query.value = last.text
       status.value = 'PC 질문 입력창에 옮겼어요.'
       if (autoAsk.value) void ask()
@@ -238,13 +239,13 @@ function startDictation() {
   recognition = active
   active.lang = 'ko-KR'
   active.interimResults = true
-  const prefix = dictatedText.value.trim()
+  dictatedText.value = ''
   let result = ''
   let failed = false
   active.onresult = event => {
     if (recognition !== active || failed) return
     result = Array.from(event.results, item => item[0].transcript).join(' ').trim()
-    dictatedText.value = [prefix, result].filter(Boolean).join(' ').slice(0, 300)
+    dictatedText.value = result.slice(0, 300)
   }
   active.onerror = event => {
     if (recognition !== active) return
@@ -378,7 +379,7 @@ onUnmounted(() => {
         <label for="phone-search">궁금한 내용을 입력하거나 말해 주세요</label>
         <input id="phone-search" v-model="query" maxlength="1000" required>
         <button type="submit" :disabled="answering">{{ answering ? '답변을 만들고 있어요' : 'AI에게 질문하기' }}</button>
-        <button type="button" @click="search">네이버에서 검색</button>
+        <button type="button" @click="search">다음에서 검색</button>
       </form>
       <p v-if="answer" role="status" class="answer">{{ answer }}</p>
       <p v-if="answerError" role="status">{{ answerError }}</p>
