@@ -1,3 +1,5 @@
+import { typeNames, withoutDuration } from '../collect/kinds.js'
+
 function shorten(text, limit) {
   return Array.from(text).slice(0, limit).join('')
 }
@@ -180,6 +182,16 @@ export function duplicateSearchIds(model, meta, search) {
   return ids
 }
 
+// 화면과 읽어 주기에 쓰는 종류 표시. 판정하지 못한 항목에는 붙이지 않는다.
+export const typeMark = item => typeNames[item?.type] ? `[${typeNames[item.type]}]` : ''
+export const spokenLabel = (item, label) => [typeNames[item?.type], label, item?.duration ? `재생 시간 ${item.duration}` : '', item?.price ? `${item.price}원` : '']
+  .filter(Boolean).join(', ')
+const typed = (action, meta) => {
+  const kind = meta.types?.[action.id]
+  return kind ? { ...action, type: kind.type, duration: kind.duration,
+    label: kind.type === 'video' ? withoutDuration(action.label) : action.label } : action
+}
+
 // 같은 이름을 구별하려고 붙인 구역 이름은 그 구역 카드 안에서는 겹치므로 뗀다("뉴스 · 정치" → "정치").
 export const withoutTitle = (label, title) => {
   const prefix = `${(title ?? '').slice(0, 37)} · `
@@ -189,10 +201,10 @@ export const withoutTitle = (label, title) => {
 export function buildEasyView(model, meta, { screen = 'home', expanded = {} } = {}) {
   const base = buildBaseView(model, meta, { expanded })
   const all = [...model.actions, ...model.nav.map(item => ({ ...item, kind: 'link' }))]
-  const byId = new Map(all.map(action => [action.id, {
+  const byId = new Map(all.map(action => [action.id, typed({
     ...buildAction(action), label: meta.labels?.[action.id] || action.label,
     icon: meta.icons?.[action.id], selected: meta.selectedTabs?.includes(action.id) ?? false,
-  }]))
+  }, meta)]))
   const dialogIds = new Set(meta.dialog.actionIds)
   const accountIds = new Set(meta.accounts ?? all.filter(action => !dialogIds.has(action.id)
     && /(?:로그인|회원가입|log\s*in|sign\s*(?:in|up))$/i.test(action.label)).map(action => action.id))

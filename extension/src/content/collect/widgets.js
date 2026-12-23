@@ -3,9 +3,12 @@ import { maskText } from './mask.js'
 import { isSlideBox } from './carousel.js'
 import { sectionRole, temperaturePattern } from './roles.js'
 import { headingText as sectionHeadingText } from './sections.js'
+import { itemType, majorityType, withoutDuration } from './kinds.js'
 
 const prevName = /^(?:이전|prev(?:ious)?|◀)(?:\s*(?:페이지|목록|슬라이드|page|slide|보기))*$/i
 const nextName = /^(?:다음|next|▶)(?:\s*(?:페이지|목록|슬라이드|page|slide|보기))*$/i
+
+const headingAccessory = /^(?:i|\?|(?:i\s*)?(?:안내|도움말|정보)(?:\s*(?:보기|열기))?|닫기|신청하기|(?:.{0,12}\s)?(?:더\s*보기|전체\s*보기|바로\s*가기))?$/
 
 // 순위 구분이 분명한 접두어만 뗀다. 연도·소수·'1위에' 같은 기사 제목은 보존한다.
 const stripRank = title => title.replace(/^\d+\s*(?:위(?=[\s,.:)]|$)\s*[,.:)]?\s*|[.)](?!\d)\s*)/, '').trim()
@@ -44,8 +47,11 @@ export function collectWidgets({ doc, groups, sections, info, options, tag, sens
     if (el.closest('a[href], [role="link"]')) return false
     let branch = el
     while (branch.parentElement && branch.parentElement !== box) branch = branch.parentElement
-    return branch === el || (!branch.matches('section, article, aside, [role="region"]')
-      && !branch.querySelector('img, a[href], [role="link"], button, [role="tablist"]'))
+    if (branch === el) return true
+    if (branch.matches('section, article, aside, [role="region"]') || branch.querySelector('img, [role="tablist"]')) return false
+    // 제목 줄에 붙은 "더보기"·안내 단추는 옆 구역의 내용이 아니다.
+    return [...branch.querySelectorAll('a[href], [role="link"], button')].every(item =>
+      headingAccessory.test(getLabel(item, options) || ''))
   }
   const headingOf = (box, inner) => [...box.querySelectorAll('h1, h2, h3, h4, [role="heading"]')]
     .sort((a, b) => Number(options.isVisible(b)) - Number(options.isVisible(a)))
@@ -118,8 +124,9 @@ export function collectWidgets({ doc, groups, sections, info, options, tag, sens
           // 지난 수집에서 위젯 전용으로 붙인 ID도 이번 수집의 사용 목록에 남긴다.
           tag(link, 'a')
           itemLinks.set(link.getAttribute('data-sm-id'), link)
-          return { id: link.getAttribute('data-sm-id'), title: listTitle(read(link) || maskText(getLabel(link, options)), link),
-            source, image: photo ? photo.currentSrc || photo.src : null }
+          const kind = itemType(link, { box: child })
+          return { id: link.getAttribute('data-sm-id'), title: withoutDuration(listTitle(read(link) || maskText(getLabel(link, options)), link)),
+            type: kind.type, duration: kind.duration, source, image: photo ? photo.currentSrc || photo.src : null }
         }).filter(item => !seen.has(item.id))
         if (items.length < (photoCards ? 2 : 3)) continue
         items.forEach(item => seen.add(item.id))
@@ -144,9 +151,10 @@ export function collectWidgets({ doc, groups, sections, info, options, tag, sens
     const tabIds = [...new Set(sections.flatMap(part => (part.tabIds ?? []).filter(id => boxIds.has(id))))]
     const heading = headingOf(box, parent)
     const candidates = items.map(item => ({ el: itemLinks.get(item.id), label: item.title, kind: 'link' }))
-    const fallback = candidates.some(item => /재생시간|\b\d{1,2}:\d{2}\b/.test(read(item.el))) ? '동영상'
+    const type = majorityType(items)
+    const fallback = type === 'product' ? '쇼핑' : type === 'article' ? '기사' : candidates.some(item => /재생시간|\b\d{1,2}:\d{2}\b/.test(read(item.el))) ? '동영상'
       : candidates.every(item => item.label.length >= 15) ? '기사' : ''
-    widgets.push({ key: items[0].id, kind: 'list', role: sectionRole({ box, candidates }, options),
+    widgets.push({ key: items[0].id, kind: 'list', role: type === 'product' ? 'product' : sectionRole({ box, candidates }, options),
       title: (heading && headingText(heading)) || fallback,
       topic: section.topic || null, tabIds, items, pager: pagerFor(box),
       top })
@@ -255,7 +263,7 @@ export function linkWidgets(links) {
 const rankTitle = /실시간|트렌드|순위|인기\s*검색|급상승/
 const rankLine = /^(\d{1,2})\s*위?\s+(.{2,80})$/
 // 줄 끝의 변동 표시(신규·상승·하락·동일, ▲3)와 "댓글 241"은 제목에서 뗀다.
-const rankTail = /\s*(?:댓글\s*[\d,]+|신규|new|상승|하락|동일|유지|[▲▼↑↓]\s*\d*|-)\s*$/i
+const rankTail = /\s*(?:순위\s*(?:신규\s*진입|신규|상승|하락|동일|유지|변동\s*없음)|댓글\s*[\d,]+|신규|new|상승|하락|동일|유지|[▲▼↑↓]\s*\d*|-)\s*$/i
 const trendOf = text => /신규|new/i.test(text) ? 'new' : /상승|▲|↑/.test(text) ? 'up' : /하락|▼|↓/.test(text) ? 'down' : ''
 
 // 숨은 줄은 읽기 프로그램용 글자(textContent)로 읽는다. 링크 주소·입력값은 읽지 않는다.

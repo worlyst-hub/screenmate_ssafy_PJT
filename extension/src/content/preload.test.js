@@ -292,7 +292,7 @@ test('실제 content 진입점: DOM 변경은 무시하고 주소·명령·새�
     runCommand: async command => ({ ok: true, command }),
     collectPage: async () => { reads++; return { model: { actions: [], inputs: [], nav: [] }, meta: { widgets: [] } } },
     preloadTabs: async page => { preloads++; return page }, cacheSelectedTabs: page => page,
-    resolveCachedTarget: async () => null,
+    resolveCachedTarget: async () => null, waitForResults: async () => {},
     mountMenu: (_container, value) => { ctx = value },
     MESSAGE_TYPES: {}, createMessage: () => ({}), receiveMessage() {}, validatePageModel: () => ({ ok: true }),
     getLabel: () => '', actionLogPayload: () => null, isRecommendedCommand: () => false,

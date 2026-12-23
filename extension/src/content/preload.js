@@ -64,7 +64,8 @@ async function waitForChange(box, before, deadline, stopped, now, sleep) {
 export function withActionMemory(page, doc = document) {
   const actionMemory = {}
   const targets = [...(page.model.actions ?? []), ...(page.model.nav ?? []),
-    ...(page.meta.widgets ?? []).flatMap(widget => widget.items ?? [])]
+    ...(page.meta.widgets ?? []).flatMap(widget => widget.items ?? []),
+    ...(page.meta.results?.groups ?? []).flatMap(group => group.items)]
   for (const item of targets) {
     const el = find(doc, item.id)
     actionMemory[item.id] = { label: el ? getLabel(el) : item.label || item.title || '',

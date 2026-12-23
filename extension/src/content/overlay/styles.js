@@ -275,6 +275,9 @@ export const styles = `
   .sm-widget-list { display: grid; grid-auto-rows: 1fr; gap: 16px; }
   .sm-widget-list li + li { border-top: 0; }
   .sm-widget-story strong { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .sm-type { margin-right: 8px; font-weight: 700; color: var(--sm-link); }
+  .sm-high-contrast .sm-type { color: inherit; }
+  .sm-type-extra { margin-left: 8px; white-space: nowrap; font-weight: 400; }
   .sm-widget-source { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sm-stock-list li strong { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sm-stock-list li > span { min-width: 0; overflow-wrap: anywhere; }

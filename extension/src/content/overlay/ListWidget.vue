@@ -1,5 +1,6 @@
 <script setup>
 import { reactive } from 'vue'
+import { spokenLabel, typeMark } from '../view/easyView.js'
 const failedImages = reactive(new Set())
 defineProps({ widget: Object })
 defineEmits(['open', 'expand'])
@@ -13,12 +14,12 @@ defineEmits(['open', 'expand'])
       </div></div>
     <ul class="sm-widget-list">
       <li v-for="item in widget.items" :key="item.id">
-        <button type="button" :aria-label="`${item.no}번 ${item.title}`" @click="$emit('open', item.id)">
+        <button type="button" :aria-label="`${item.no}번 ${spokenLabel(item, item.title)}`" @click="$emit('open', item.id)">
           <span class="sm-action-no" aria-hidden="true">{{ item.no }}</span>
           <span v-if="item.image" class="sm-widget-photo" aria-hidden="true">
             <img v-if="!failedImages.has(item.image)" :src="item.image" alt="" loading="lazy" referrerpolicy="no-referrer" @error="failedImages.add(item.image)">
           </span>
-          <span class="sm-widget-story"><strong>{{ item.title }}</strong><span v-if="item.image && item.source" class="sm-widget-source">{{ item.source }}</span></span>
+          <span class="sm-widget-story"><strong><span v-if="typeMark(item)" class="sm-type">{{ typeMark(item) }} </span>{{ item.title }}<span v-if="item.duration || item.price" class="sm-type-extra"> {{ item.duration || `${item.price}원` }}</span></strong><span v-if="item.image && item.source" class="sm-widget-source">{{ item.source }}</span></span>
           
         </button>
       </li>

@@ -9,6 +9,7 @@ import {
 import { showBadges } from './badges.js'
 import { runCommand } from './executor.js'
 import { isArticlePage } from './article.js'
+import { waitForResults } from './collect/results.js'
 import { collectPage } from './collect/index.js'
 import { preloadTabs, withActionMemory, cacheSelectedTabs } from './preload.js'
 import { shallowRef } from 'vue'
@@ -80,6 +81,8 @@ async function refreshOverlay({ preload = true, selectedTab = null } = {}) {
   try {
     await previousTask
     await preferencesReady
+    if (!active()) return
+    if (preload) await waitForResults(document, { active })
     if (!active()) return
     let page = await collectPage()
     if (!active()) return

@@ -13,6 +13,8 @@ import { tagElement } from './tag.js'
 import { maskText } from './mask.js'
 import { groupActions, ownHeading, headingText, wrapsManySections } from './sections.js'
 import { collectMenus } from './menus.js'
+import { itemType } from './kinds.js'
+import { collectResults, isSearchPage } from './results.js'
 import { isAccountLabel, sectionRole } from './roles.js'
 import { isCarouselControl } from './carousel.js'
 import { groupSections, sectionActionLimit } from '../view/easyView.js'
@@ -707,6 +709,14 @@ export async function collectPage({
     const section = sections.find(section => section.actionIds.includes(widget.sectionKey))
     if (section && section.role === 'other') section.role = 'info'
   }
+  const types = Object.fromEntries(chosen.filter(item => item.kind === 'link' && !item.dialog && category(item) === 'body')
+    .map(({ el }) => [el.getAttribute('data-sm-id'), itemType(el, { box: el.closest('li') ?? el, title: groupByElement.get(el)?.title })])
+    .filter(([, kind]) => kind.type))
+  const results = isSearchPage(doc, inputCandidates) ? collectResults({ doc, options, tag,
+    rankTitle: widgets.find(widget => widget.kind === 'rank')?.title,
+    exclude: new Set([...chosen.filter(item => item.dialog || category(item) !== 'body').map(item => item.el),
+      ...widgets.filter(widget => widget.kind === 'rank').flatMap(widget => (widget.rank.items ?? [])
+        .map(item => item.id && doc.querySelector(`[data-sm-id="${item.id}"]`)).filter(Boolean))]) }) : null
   const menus = menuData.menus.map(menu => ({ title: menu.title,
     items: menu.items.map(({ el, label, href }) => ({ id: tag(el, 'n'), label, href })) }))
   for (const el of oldTags) {
@@ -734,6 +744,8 @@ export async function collectPage({
       })),
       info,
       widgets,
+      types,
+      results,
       menus,
       pageBlockIds: chosenBlocks.flatMap((item, index) => !item.dialog && !item.el.closest(navigationSelector)
         ? [model.blocks[index].id] : []),

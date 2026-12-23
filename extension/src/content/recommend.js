@@ -5,6 +5,7 @@ import { isSensitiveInput } from './executor.js'
 import { maskText } from './collect/mask.js'
 import { toServerTopic, topicFromLabel } from './collect/topic.js'
 import { stripSelectionState } from './collect/label.js'
+import { isShareLabel } from './collect/kinds.js'
 
 // content와 두 첫 화면이 공유한다. PageModel·Command의 공동 형식에는 필드를 추가하지 않는다.
 export const recommendationItems = shallowRef([])
@@ -96,7 +97,8 @@ export function recommendationPayload(model, doc, location, meta) {
   const search = model.inputs?.find(input => input.kind === 'search' && !input.sensitive &&
     (meta?.searchInputId === undefined || meta.searchInputId === input.id))
   for (const id of duplicateSearchIds(model, meta ?? {}, search)) controls.add(id)
-  const actions = (model.actions ?? []).filter(action => !controls.has(action.id) && safeAction(action, model, doc)
+  const actions = (model.actions ?? []).filter(action => !controls.has(action.id) && !isShareLabel(action.label)
+    && safeAction(action, model, doc)
     && (action.kind === 'button' || Array.from(action.label ?? '').length <= 25))
     .map(action => ({ id: action.id, no: action.no, label: safeLabel(action.label), kind: action.kind }))
     .filter(action => action.label).slice(0, 200)
