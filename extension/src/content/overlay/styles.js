@@ -228,16 +228,31 @@ export const styles = `
   .sm-portal h2 { font-size: 1.2em; margin: 0 0 16px; }
   .sm-portal .sm-page-search { border: 0; border-radius: 24px; padding: 10px 10px 10px 20px; box-shadow: 0 1px 2px #1F23280F, 0 8px 24px #1F23280A; }
   .sm-easy .sm-portal .sm-page-search .sm-action { background: #1F2328; color: #fff; border-color: #1F2328; border-radius: 16px; }
-  .sm-services h2 { font-size: max(calc(20px * var(--sm-scale)), .9em); color: var(--sm-muted); margin: 0 0 12px; }
+  .sm-services h2 { font-size: 1.2em; color: var(--sm-ink); margin: 0 0 12px; }
   .sm-service-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
   .sm-easy .sm-service {
-    display: flex; flex-direction: column; justify-content: space-between; gap: 16px; min-height: 120px; padding: 18px 20px;
-    text-align: left; border: 0; border-radius: 24px; background: var(--sm-card); box-shadow: 0 1px 2px #1F23280F, 0 8px 24px #1F23280A;
+    display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr); align-items: center; gap: 10px;
+    min-height: 104px; padding: 16px 18px; container-type: inline-size; position: relative; border: 0; border-radius: 24px; background: var(--sm-card); box-shadow: 0 1px 2px #1F23280F, 0 8px 24px #1F23280A;
   }
   .sm-easy .sm-service:hover:not(:disabled) { background: var(--sm-card); box-shadow: 0 0 0 2px #1F2328; }
-  .sm-service-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
-  .sm-service-name { font-size: 1.3em; line-height: 1.3; }
-  .sm-service-reason { font-size: max(calc(20px * var(--sm-scale)), .8em); font-weight: 400; color: var(--sm-muted); }
+  .sm-service > .sm-action-no { justify-self: start; }
+  .sm-service-main { grid-column: 2; display: flex; align-items: center; justify-content: center; gap: 14px; min-width: 0; }
+  /* 메뉴의 .sm-icon(22px)이 같은 Shadow DOM에 섞여 들어오므로 쉬운 화면 아이콘 크기를 분명히 정한다. */
+  .sm-easy .sm-icon { width: 36px; height: 36px; flex: 0 0 36px; line-height: 0; }
+  .sm-easy .sm-service .sm-icon { zoom: 1.45; }
+  .sm-service-name { font-size: 1.7em; line-height: 1.25; font-weight: 800; text-align: left; word-break: keep-all; overflow-wrap: break-word; }
+  .sm-service-pick { flex: none; padding: 2px 12px; border-radius: 999px; background: var(--sm-primary, #1F2328); color: var(--sm-primary-text, #fff); white-space: nowrap; }
+  /* 좁은 카드에서는 이름이 쪼개지지 않게 ★만 모서리에 남긴다. */
+  @container (max-width: 18em) {
+    .sm-service-pick { position: absolute; top: 6px; right: 8px; padding: 0 8px; }
+    .sm-service-pick-text { display: none; }
+  }
+  @container (max-width: 17em) {
+    .sm-service-main { gap: 8px; }
+    .sm-service-name { font-size: 1.3em; }
+    .sm-easy .sm-service .sm-icon { zoom: 1.1; }
+  }
+  .sm-easy .sm-service-reason { margin: 12px 0 0; font-size: max(calc(20px * var(--sm-scale)), .8em); color: var(--sm-muted); }
   .sm-easy .sm-service-recommended { box-shadow: 0 0 0 2px #1F2328; }
   .sm-easy[data-size=mid] .sm-service-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sm-easy[data-size=narrow] .sm-service-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
@@ -264,8 +279,6 @@ export const styles = `
   .sm-stock-list li strong { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sm-stock-list li > span { min-width: 0; overflow-wrap: anywhere; }
   .sm-service-grid { grid-auto-rows: 1fr; align-items: stretch; }
-  .sm-easy .sm-service { justify-content: flex-start; }
-  .sm-service-reason { display: block; width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sm-service-name { min-width: 0; }
   .sm-others-labels { min-width: 0; flex-basis: 240px; }
   .sm-others > .sm-category-grid { width: 100%; min-width: 0; padding: 8px; }

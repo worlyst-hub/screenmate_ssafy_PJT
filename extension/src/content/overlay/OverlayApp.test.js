@@ -314,6 +314,9 @@ test('쉬운 화면의 실제 컴포넌트와 명령 연결', async t => {
     assert.equal(root.querySelector('.sm-recommend'), null)
     const tile = root.querySelector('.sm-service-recommended')
     assert.equal(tile.getAttribute('aria-label'), `5번 ${data.meta.labels[id] || data.model.actions.find(a => a.id === id).label}, 추천: 이용자가 많이 눌러요`)
+    assert.equal(tile.querySelector('.sm-service-main > .sm-service-pick').textContent, '★ 추천')
+    assert.ok(!tile.querySelector('.sm-service-name').textContent.includes('★'))
+    assert.match(root.querySelector('.sm-service-grid + .sm-service-reason').textContent, /추천 이유: 이용자가 많이 눌러요$/)
     tile.click()
     assert.deepEqual(commands.at(-1), { action: 'OPEN', target: id })
     assert.equal(isRecommendedCommand(commands.at(-1)), true)
@@ -321,6 +324,7 @@ test('쉬운 화면의 실제 컴포넌트와 명령 연결', async t => {
     recommendationItems.value = []
     await nextTick()
     assert.equal(root.querySelector('.sm-service-recommended'), null)
+    assert.equal(root.querySelector('.sm-service-reason'), null)
   })
   await t.test('새 추천 번호는 기존 번호와 겹치지 않고 상세 화면에 남지 않는다', async () => {
     await mount()
