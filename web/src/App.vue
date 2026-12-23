@@ -12,7 +12,7 @@ const bare = computed(() => route.meta.bare === true)
   <div class="app-shell">
     <AppHeader v-if="!bare" />
     <main id="main-content" :class="{ container: !bare }">
-      <RouterView />
+      <RouterView :key="route.name === 'remote' ? route.path : undefined" />
     </main>
     <AppFooter v-if="!bare" />
   </div>

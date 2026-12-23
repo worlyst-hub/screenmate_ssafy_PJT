@@ -59,8 +59,12 @@ test('T-23 메뉴의 실제 렌더링과 비동기 흐름', async t => {
   const button = label => [...root.querySelectorAll('button')].find(element => element.getAttribute('aria-label') === label)
   const click = async label => { assert.ok(button(label), label); button(label).click(); await flush() }
   const key = async value => { window.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: value, cancelable: true })); await flush() }
-  const transcript = async text => {
-    for (const listener of listeners) listener({ type: MESSAGE_TYPES.SPEECH_TEXT, payload: { transcript: text } }, {}, () => {})
+  const transcript = async (text, microphoneId) => {
+    if (!microphoneId) {
+      await click('4 말로 질문하기')
+      microphoneId = calls.at(-1).payload.microphoneId
+    }
+    for (const listener of listeners) listener({ type: MESSAGE_TYPES.SPEECH_TEXT, payload: { transcript: text, microphoneId } }, {}, () => {})
     await flush()
   }
   const menuSettings = shallowRef()
@@ -130,7 +134,7 @@ test('T-23 메뉴의 실제 렌더링과 비동기 흐름', async t => {
     await transcript('질문입니다')
     assert.ok(root.textContent.includes('첫 답변'))
     await click('4 말로 질문하기')
-    assert.deepEqual(calls.at(-1).payload, {openMicrophone:true})
+    assert.equal(calls.at(-1).payload.openMicrophone, true)
     assert.ok(!root.textContent.includes('첫 답변'))
     assert.equal(root.querySelector('input'), null)
     assert.equal(root.querySelectorAll('#sm-drawer button').length, 4)
@@ -197,6 +201,19 @@ test('T-23 메뉴의 실제 렌더링과 비동기 흐름', async t => {
     assert.equal(root.querySelector('[role="dialog"]'), null)
   })
 
+  await t.test('오래된 마이크 탭과 중복 도착한 클릭은 실행하지 않는다', async () => {
+    await mount()
+    executed.length = 0
+    await click('4 말로 질문하기')
+    const old = calls.at(-1).payload.microphoneId
+    await click('4 말로 질문하기')
+    const latest = calls.at(-1).payload.microphoneId
+    await transcript('5번 클릭', old)
+    await transcript('6번 클릭', latest)
+    await transcript('6번 클릭', latest)
+    assert.deepEqual(executed, [{ action: 'OPEN', target: '6' }])
+  })
+
   await t.test('PC에서 번호 클릭 명령은 AI에 보내지 않고 곧바로 실행한다', async () => {
     await mount()
     executed.length = 0
@@ -225,6 +242,10 @@ test('T-23 메뉴의 실제 렌더링과 비동기 흐름', async t => {
     await flush()
     assert.deepEqual(executed.at(-1), { action: 'OPEN', target: '6' })
     assert.ok(!root.textContent.includes('버스 시간표'))
+    const count = executed.length
+    timers.tick(1000)
+    await flush()
+    assert.equal(executed.length, count)
     await click('ScreenMate 메뉴 열기')
     await click('3 휴대폰 연결 끊기')
     assert.ok(calls.some(({ payload }) => payload.action === 'close' && payload.id === 9))

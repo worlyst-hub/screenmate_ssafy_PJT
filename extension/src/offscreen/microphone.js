@@ -8,6 +8,7 @@ const status = document.querySelector('#status')
 const sourceTab = Number(new URLSearchParams(location.search).get('tab'))
 let recorder
 let timer
+let delivering = false
 
 record.onclick = async () => {
   if (recorder) return
@@ -66,12 +67,16 @@ finish.onclick = () => {
 
 async function deliver(text) {
   const localText = text.trim().slice(0, 300)
-  if (!localText) return
+  if (!localText || delivering) return
+  delivering = true
+  record.disabled = true
   try {
     const result = await sendMessage(MESSAGE_TYPES.SPEECH_TEXT, { localText, sourceTab })
     if (!result?.ok) throw Error()
     window.close()
   } catch {
+    delivering = false
+    record.disabled = browser.disabled = false
     status.textContent = '원래 탭에서 ScreenMate 메뉴를 다시 열어 주세요.'
   }
 }
@@ -94,7 +99,7 @@ if (Speech) {
     recognition.lang = 'ko-KR'
     record.disabled = browser.disabled = true
     status.textContent = '짧게 말해 주세요.'
-    recognition.onend = () => { record.disabled = browser.disabled = false }
+    recognition.onend = () => { if (!delivering) record.disabled = browser.disabled = false }
     recognition.onerror = () => { status.textContent = '인식하지 못했어요. 다시 말하거나 직접 입력해 주세요.' }
     recognition.onresult = event => deliver(event.results[event.resultIndex][0].transcript)
     try { recognition.start() } catch { recognition.onerror(); recognition.onend() }

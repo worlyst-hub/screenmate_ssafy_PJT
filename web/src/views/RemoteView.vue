@@ -42,10 +42,28 @@ function message(error, fallback) {
 }
 
 async function phoneRequest(path, options) {
-  const response = await fetch(base + endpoint + path, { ...options, signal: AbortSignal.timeout(20000) })
-  const data = await response.json()
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), 30000)
+  let response, data
+  try {
+    response = await fetch(base + endpoint + path, { ...options, signal: controller.signal })
+    data = await response.json()
+  } catch {
+    throw new Error('연결 상태를 확인할 수 없어요. 다시 보내기 전에 PC에서 처리됐는지 확인해 주세요.')
+  } finally {
+    clearTimeout(timeout)
+  }
+  if ([403, 404, 410].includes(response.status)) {
+    phoneToken = null
+    session.value = null
+    throw new Error('연결이 끝났어요. PC에서 새 QR을 만들어 다시 찍어 주세요.')
+  }
   if (!response.ok) throw new Error(data.detail || '휴대폰을 연결할 수 없어요.')
   return data
+}
+
+async function discardSession(id) {
+  if (id) await client.delete(endpoint + id + '/', { timeout: 8000 }).catch(() => {})
 }
 
 async function close() {
@@ -53,7 +71,9 @@ async function close() {
   clearTimeout(pollTimer)
   const id = session.value?.id
   session.value = null
-  if (id) await client.delete(endpoint + id + '/').catch(() => {})
+  resetResponse()
+  query.value = ''
+  await discardSession(id)
 }
 
 async function signIn() {
@@ -70,6 +90,7 @@ async function signIn() {
 }
 
 async function sendDictation() {
+  if (busy.value || !session.value || !dictatedText.value.trim()) return
   busy.value = true
   try {
     await phoneRequest(session.value.id + '/utterances/', {
@@ -87,13 +108,16 @@ async function sendDictation() {
 
 
 async function create() {
+  if (busy.value) return
   busy.value = true
-  await close()
+  const closing = close()
   const current = generation
   try {
-    const { data } = await client.post(endpoint)
+    await closing
+    if (current !== generation) return
+    const { data } = await client.post(endpoint, null, { timeout: 30000 })
     if (current !== generation) {
-      await client.delete(endpoint + data.id + '/').catch(() => {})
+      await discardSession(data.id)
       return
     }
     session.value = data
@@ -112,8 +136,8 @@ async function poll(id, after, current) {
     const { data } = await client.get(endpoint + id + '/utterances/', { params: { after }, timeout: 10000 })
     if (current !== generation) return
     if (!after && (!pcOnly.value || data.status === 'connected')) status.value = data.status === 'connected' ? '휴대폰이 연결됐어요. 휴대폰에서 말해 주세요.' : '휴대폰 기본 카메라로 QR에 비춰 주세요.'
-    if (data.items.length) {
-      const last = data.items.at(-1)
+    const last = data.items.at(-1)
+    if (Number.isSafeInteger(last?.id) && last.id > after && typeof last.text === 'string' && last.text.trim()) {
       after = last.id
       query.value = last.text
       status.value = 'PC 질문 입력창에 옮겼어요.'
@@ -209,7 +233,7 @@ async function search() {
   const current = resetResponse()
   status.value = ''
   try {
-    const { data } = await client.get('/search/', { params: { query: searchText } })
+    const { data } = await client.get('/search/', { params: { query: searchText }, timeout: 15000 })
     if (current !== requestRevision) return
     results.value = data.items
     status.value = data.items.length ? '검색 결과가 나왔어요.' : '검색 결과가 없어요.'
@@ -219,6 +243,7 @@ async function search() {
 }
 
 async function pair() {
+  if (busy.value || session.value) return
   busy.value = true
   try {
     const data = await phoneRequest(encodeURIComponent(code) + '/', {
@@ -279,6 +304,7 @@ function finish() {
 }
 
 async function start() {
+  if (busy.value || !session.value) return
   busy.value = true
   const current = generation
   try {
@@ -295,6 +321,7 @@ async function start() {
     const chunks = []
     active.ondataavailable = event => { if (event.data.size) chunks.push(event.data) }
     active.onerror = () => {
+      if (recorder !== active) return
       releaseMicrophone()
       busy.value = false
       status.value = '녹음할 수 없어요. 다시 시도해 주세요.'
@@ -305,6 +332,7 @@ async function start() {
       status.value = '말씀하신 내용을 글로 바꾸고 있어요.'
       try {
         const wav = await encodeWav(chunks, active.mimeType)
+        if (current !== generation || !session.value) return
         const form = new FormData()
         form.append('audio', new Blob([wav], { type: 'audio/wav' }), 'speech.wav')
         await phoneRequest(session.value.id + '/utterances/', {

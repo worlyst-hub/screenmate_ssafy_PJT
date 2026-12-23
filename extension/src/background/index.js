@@ -81,7 +81,10 @@ async function speak(payload) {
 
 async function voiceSearch(payload, sender) {
   if (payload?.openMicrophone && Number.isInteger(sender.tab?.id)) {
-    const url = chrome.runtime.getURL(microphonePath) + '?tab=' + sender.tab.id
+    if (!payload.microphoneId) return { ok: false }
+    const url = chrome.runtime.getURL(microphonePath) + '?' + new URLSearchParams({
+      tab: sender.tab.id, microphoneId: payload.microphoneId,
+    })
     await chrome.tabs.create({ url, openerTabId: sender.tab.id })
     return { ok: true }
   }
@@ -116,6 +119,8 @@ async function voiceSearch(payload, sender) {
   const microphone = chrome.runtime.getURL(microphonePath)
   if (!sender.url?.startsWith(microphone + '?') || !Number.isInteger(payload?.sourceTab) ||
       sender.tab?.openerTabId !== payload.sourceTab) return { ok: false }
+  const microphoneId = new URL(sender.url).searchParams.get('microphoneId')
+  if (!microphoneId) return { ok: false }
   let transcript = payload.localText
   if (transcript === undefined) {
     if (typeof payload.wav !== 'string' || payload.wav.length > 700000) return { ok: false }
@@ -128,9 +133,9 @@ async function voiceSearch(payload, sender) {
     transcript = result.transcript
   }
   if (typeof transcript !== 'string' || !transcript.trim() || transcript.length > 300) return { ok: false }
-  const delivery = await sendToTab(payload.sourceTab, MESSAGE_TYPES.SPEECH_TEXT, { transcript })
+  const delivery = await sendToTab(payload.sourceTab, MESSAGE_TYPES.SPEECH_TEXT, { transcript, microphoneId }).catch(() => null)
   if (!delivery?.ok) return { error: '원래 페이지에서 ScreenMate 메뉴를 다시 열어 주세요.' }
-  await chrome.tabs.update(payload.sourceTab, { active: true })
+  await chrome.tabs.update(payload.sourceTab, { active: true }).catch(() => {})
   return { ok: true }
 }
 

@@ -67,6 +67,20 @@ class VoiceSessionTests(APITestCase):
         self.client.force_authenticate(None)
         self.assertEqual(self.client.post(self.inbox, {"text": "닫힌 뒤 발화"}, headers=phone).status_code, 410)
 
+    def test_close_during_transcription_discards_late_command(self):
+        phone = self.claim()
+
+        def close_while_processing(upload):
+            VoiceSession.objects.filter(pk=self.session["id"]).update(
+                status=VoiceSession.Status.CLOSED, phone_token_hash="")
+            return "7번 클릭해 줘"
+
+        audio = SimpleUploadedFile("speech.wav", b"wave", content_type="audio/wav")
+        with patch("remote.views.recognize_upload", side_effect=close_while_processing):
+            result = self.client.post(self.inbox, {"audio": audio}, headers=phone)
+        self.assertEqual(result.status_code, 410)
+        self.assertFalse(VoiceSession.objects.get(pk=self.session["id"]).utterances.exists())
+
     def test_expired_qr_cannot_be_claimed(self):
         VoiceSession.objects.filter(pk=self.session["id"]).update(expires_at=timezone.now() - timedelta(seconds=1))
         self.client.force_authenticate(None)

@@ -201,8 +201,10 @@ const answer = ref('')
 const searchStatus = ref('')
 const searchLink = ref('')
 let requestRevision = 0
+let microphoneId = null
 
 function resetQuestion() {
+  microphoneId = null
   ++requestRevision
   answer.value = searchStatus.value = searchLink.value = ''
 }
@@ -342,8 +344,9 @@ async function pollPhone(id, after, current) {
       phoneStatus.value = result.data.status === 'connected'
         ? '휴대폰이 연결됐어요. 휴대폰에 말해 보세요'
         : PHONE_SCAN_HINT
+      // 네트워크 재시도 중 같은 응답이 다시 와도 클릭을 반복하지 않는다.
       const last = result.data.items?.at(-1)
-      if (last) {
+      if (Number.isSafeInteger(last?.id) && last.id > after) {
         after = last.id
         if (typeof last.text === 'string' && last.text.trim()) {
           phoneOpened.value = false
@@ -405,7 +408,9 @@ function openMicrophone() {
   resetQuestion()
   if (busy.value) stop()
   const current = requestRevision
-  sendMessage(MESSAGE_TYPES.SPEECH_TEXT, { openMicrophone: true }).then(result => {
+  // 한 번 연 마이크의 결과는 원래 메뉴에서 한 번만 받는다.
+  microphoneId = crypto.getRandomValues(new Uint32Array(4)).join('-')
+  sendMessage(MESSAGE_TYPES.SPEECH_TEXT, { openMicrophone: true, microphoneId }).then(result => {
     if (!result?.ok && current === requestRevision) searchStatus.value = '마이크 화면을 열지 못했어요.'
   }).catch(() => {
     if (current === requestRevision) searchStatus.value = '마이크 권한을 확인해 주세요.'
@@ -425,6 +430,10 @@ function acceptTranscript(text) {
 
 const removeListener = receiveMessage(({ payload }, _sender, reply) => {
   if (typeof payload?.transcript !== 'string') return
+  if (!microphoneId || payload.microphoneId !== microphoneId) {
+    reply({ ok: false })
+    return
+  }
   acceptTranscript(payload.transcript)
   reply({ ok: true })
 }, [MESSAGE_TYPES.SPEECH_TEXT])
