@@ -45,3 +45,19 @@ test('다음 번호와 동의어, 조사, 한국어 수사를 처리한다', () 
   assert.equal(voiceCommand('7번을 누르면 어떻게 돼?'), null)
   assert.deepEqual(voiceCommand('다음에서 서울 날씨 찾아줘'), {action: 'SEARCH', query: '서울 날씨'})
 })
+
+test('서로 다른 숫자를 붙여 뜻하지 않은 번호를 열지 않는다', () => {
+  for (const phrase of ['1,2번 클릭해줘', '1 2번 눌러줘', '１，２번 클릭']) {
+    assert.equal(voiceCommand(phrase), null)
+  }
+  assert.equal(voiceCommand('12번, 클릭해 줘').target, '12')
+})
+
+test('존댓말과 짧은 검색 요청도 해석하되 설명을 묻는 문장은 실행하지 않는다', () => {
+  assert.equal(voiceCommand('요약해 주세요.').action, 'SUMMARIZE')
+  assert.equal(voiceCommand('뒤로 가 주세요').action, 'BACK')
+  assert.equal(voiceCommand('아래로 내려 주세요').direction, 'down')
+  assert.equal(voiceCommand('위로 올려 주세요').direction, 'up')
+  assert.equal(voiceCommand('서울 날씨 검색해').query, '서울 날씨')
+  assert.equal(voiceCommand('요약해 주세요는 무슨 뜻이야?'), null)
+})

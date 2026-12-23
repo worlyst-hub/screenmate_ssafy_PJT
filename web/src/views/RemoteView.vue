@@ -19,7 +19,7 @@ const autoAsk = ref(false)
 const query = ref('')
 const answer = ref('')
 const answerError = ref('')
-let answerRevision = 0
+let requestRevision = 0
 let audioRevision = 0
 let audioUrl
 let player
@@ -115,16 +115,10 @@ async function poll(id, after, current) {
     if (data.items.length) {
       const last = data.items.at(-1)
       after = last.id
-      results.value = []
       query.value = last.text
       status.value = 'PC 질문 입력창에 옮겼어요.'
       if (autoAsk.value) void ask()
-      else {
-        answerRevision++
-        answering.value = false
-        answer.value = answerError.value = ''
-        stopReading()
-      }
+      else resetResponse()
     }
   } catch (error) {
     if (current !== generation) return
@@ -144,22 +138,30 @@ function guide() {
   window.speechSynthesis.speak(line)
 }
 
+// 검색, 질문, 휴대폰 입력 중 마지막 요청만 결과를 표시한다.
+function resetResponse() {
+  ++requestRevision
+  stopReading()
+  answering.value = false
+  answer.value = answerError.value = ''
+  results.value = []
+  return requestRevision
+}
+
 async function ask() {
   if (!query.value.trim()) return
   const question = query.value.trim()
   query.value = ''
-  const current = ++answerRevision
-  stopReading()
-  answerError.value = ''
+  const current = resetResponse()
+  status.value = ''
   answering.value = true
-  answer.value = ''
   try {
     const { data } = await client.post('/answers/', { text: question }, { timeout: 18000 })
-    if (current === answerRevision) answer.value = data.answer
+    if (current === requestRevision) answer.value = data.answer
   } catch (error) {
-    if (current === answerRevision) answerError.value = message(error, 'AI 답변을 받지 못했어요.')
+    if (current === requestRevision) answerError.value = message(error, 'AI 답변을 받지 못했어요.')
   } finally {
-    if (current === answerRevision) answering.value = false
+    if (current === requestRevision) answering.value = false
   }
 }
 
@@ -204,13 +206,15 @@ async function search() {
   if (!query.value.trim()) return
   const searchText = query.value.trim().slice(0, 200)
   query.value = ''
-  results.value = []
+  const current = resetResponse()
+  status.value = ''
   try {
     const { data } = await client.get('/search/', { params: { query: searchText } })
+    if (current !== requestRevision) return
     results.value = data.items
     status.value = data.items.length ? '검색 결과가 나왔어요.' : '검색 결과가 없어요.'
   } catch (error) {
-    status.value = message(error, '검색할 수 없어요.')
+    if (current === requestRevision) status.value = message(error, '검색할 수 없어요.')
   }
 }
 
@@ -326,7 +330,7 @@ async function start() {
 }
 
 onUnmounted(() => {
-  ++answerRevision
+  ++requestRevision
   stopReading()
   if (code) {
     ++generation
