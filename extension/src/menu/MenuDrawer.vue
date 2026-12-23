@@ -283,10 +283,14 @@ const phoneStatus = ref('')
 const phoneNeedsLogin = ref(false)
 const phoneFailed = ref(false)
 let phoneRevision = 0
+let qrAttempt = 0
+let checkServer = false
 let phoneTimer
 
-function deletePhoneSession(id) {
-  if (id) void sendMessage(MESSAGE_TYPES.PHONE_PAIR, { action: 'close', id }).catch(() => {})
+async function deletePhoneSession(id) {
+  if (!id) return
+  try { await sendMessage(MESSAGE_TYPES.PHONE_PAIR, { action: 'close', id }) }
+  catch { /* 확장이 갱신된 탭에서도 창을 닫을 수 있게 한다. */ }
 }
 
 function clearPhoneNotice() {
@@ -386,18 +390,32 @@ async function pollPhone(id, after, current) {
   phoneTimer = setTimeout(() => pollPhone(id, after, current), 1000)
 }
 
-async function openPhonePairing() {
+async function openPhonePairing(retry = false) {
+  if (!retry) { qrAttempt = 0; checkServer = false }
+  const attempt = ++qrAttempt
   closePhonePairing(false)
   const current = phoneRevision
   opened.value = false
   phoneOpened.value = true
   phoneFailed.value = false
   phoneNeedsLogin.value = false
-  phoneStatus.value = 'QR을 만들고 있어요'
+  phoneStatus.value = retry ? '새 QR을 만들고 있어요 (' + attempt + '번째 시도)' : 'QR을 만들고 있어요'
   await nextTick()
   if (current !== phoneRevision || disposed) return
   phoneCloseButton.value?.focus()
   try {
+    // 느린 서버는 읽기 요청으로 준비 상태만 확인한다. 생성 POST는 자동 반복하지 않는다.
+    if (checkServer) {
+      for (let i = 1; i <= 3; i++) {
+        phoneStatus.value = '서버 연결을 확인하고 있어요 (' + i + '/3)'
+        const ready = await sendMessage(MESSAGE_TYPES.PHONE_PAIR, { action: 'health' })
+        if (current !== phoneRevision || disposed) return
+        if (ready?.data?.status === 'ok') break
+        if (i === 3 || ready?.status !== 408) throw Error(ready?.error || '서버 연결을 확인해 주세요.')
+      }
+      checkServer = false
+      phoneStatus.value = '새 QR을 만들고 있어요'
+    }
     const result = await sendMessage(MESSAGE_TYPES.PHONE_PAIR, { action: 'create' })
     // 생성 응답 전에 닫았거나 다시 열었다면 늦게 생긴 세션도 정리한다.
     if (current !== phoneRevision || disposed) {
@@ -405,6 +423,7 @@ async function openPhonePairing() {
       return
     }
     if (!result?.data) {
+      checkServer = [408, 502, 503, 504].includes(result?.status)
       phoneNeedsLogin.value = result?.status === 401
       throw Error(phoneNeedsLogin.value ? 'ScreenMate 웹에서 먼저 로그인해 주세요' : result?.error ?? 'QR을 만들 수 없어요.')
     }
@@ -415,7 +434,10 @@ async function openPhonePairing() {
   } catch (error) {
     if (current === phoneRevision) {
       phoneFailed.value = !phoneNeedsLogin.value
-      phoneStatus.value = error.message
+      const reason = /context invalidated|receiving end|message port|reading .sendMessage/i.test(error.message)
+        ? '확장 연결이 끊겼어요. 지금 보고 있는 탭을 새로고침한 뒤 다시 열어 주세요.'
+        : error.message
+      phoneStatus.value = (retry ? attempt + '번째 시도 실패 · ' : '') + reason
     }
   }
 }
@@ -608,7 +630,7 @@ onUnmounted(() => document.removeEventListener('DOMContentLoaded', readIntro))
       <div class="sm-phone-content">
         <h2>{{ phoneSession && !phoneFailed ? '휴대폰으로 QR을 찍어 주세요' : '휴대폰 연결' }}</h2>
         <template v-if="phoneFailed">
-          <button type="button" aria-label="QR 다시 만들기" @click="openPhonePairing">QR 다시 만들기</button>
+          <button type="button" aria-label="QR 다시 만들기" @click.stop.prevent="openPhonePairing(true)">QR 다시 만들기</button>
           <button type="button" @click="openPhoneWeb">웹에서 QR 열기</button>
         </template>
         <!-- 제목과 같은 기본 안내는 다시 쓰지 않고, 연결됨·오류 같은 바뀐 상태만 보여 준다. -->
