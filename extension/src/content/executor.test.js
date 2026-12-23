@@ -218,3 +218,115 @@ test('T-29 다시 찾은 버튼·주소 이동도 결제 같은 위험 글자면
   assert.equal(link.needsConfirm, true)
   assert.deepEqual(assigned, [])
 })
+
+test('T-33 같은 ID의 주소가 바뀌면 원래 주소 링크를 누르고, 없으면 기억한 주소로 이동한다', async t => {
+  const ctx = setup(t, '<a data-sm-id="a1" href="/story/old">원래 기사</a><a href="/story/old">다른 위치의 원래 기사</a>')
+  const [reused, alternative] = ctx.doc.querySelectorAll('a')
+  ctx.actionMemory = { a1: { label: reused.textContent, href: reused.href, section: '' } }
+  reused.href = '/story/new'
+  // 제목까지 같아도 주소가 바뀐 요소를 글자 재탐색으로 다시 선택하면 안 된다.
+  const clicks = []
+  const assigned = []
+  ctx.doc.addEventListener('click', event => { event.preventDefault(); clicks.push(event.target) })
+  ctx.location = { assign: href => assigned.push(href) }
+  const command = { action: 'OPEN', target: 'a1' }
+  assert.equal((await runCommand(command, ctx)).ok, true)
+  assert.deepEqual(clicks, [alternative])
+  assert.deepEqual(assigned, [])
+  alternative.remove()
+  assert.equal((await runCommand(command, ctx)).ok, true)
+  assert.deepEqual(clicks, [alternative])
+  assert.deepEqual(assigned, ['https://example.test/story/old'])
+})
+
+test('T-33 주소 없는 버튼·무동작 탭의 ID가 기사 링크로 바뀌면 누르지 않는다', async t => {
+  for (const href of ['', 'javascript:;']) {
+    const ctx = setup(t, '<a data-sm-id="a1" href="/story/new">스포츠</a>')
+    ctx.actionMemory = { a1: { label: '스포츠', href, section: '' } }
+    let clicks = 0
+    ctx.doc.addEventListener('click', event => { event.preventDefault(); clicks++ })
+    ctx.location = { assign: () => assert.fail('새 기사로 이동하면 안 됩니다') }
+    assert.equal((await runCommand({ action: 'OPEN', target: 'a1' }, ctx)).ok, false)
+    assert.equal(clicks, 0)
+    assert.equal(ctx.refreshes, 1)
+  }
+})
+
+test('T-33 여러 탭이 javascript:;·# 주소를 함께 써도 다른 탭을 누르지 않고 이름으로 찾는다', async t => {
+  for (const href of ['javascript:;', '#']) {
+    const ctx = setup(t, `<section><h2>소식</h2><a href="${href}">뉴스</a><a data-sm-id="a1" href="${href}">많이 본</a></section>`)
+    const [news, popular] = ctx.doc.querySelectorAll('a')
+    ctx.actionMemory = { a1: { label: '많이 본', href: popular.href, section: '소식' } }
+    popular.removeAttribute('data-sm-id')
+    const clicks = []
+    ctx.doc.addEventListener('click', event => { event.preventDefault(); clicks.push(event.target) })
+    ctx.location = { assign: () => assert.fail('이동하면 안 됩니다') }
+    assert.equal((await runCommand({ action: 'OPEN', target: 'a1' }, ctx)).ok, true)
+    assert.deepEqual(clicks, [popular])
+    assert.ok(!clicks.includes(news))
+  }
+})
+
+test('T-33 링크였던 ID가 버튼으로 바뀌면 같은 글자·구역의 다른 버튼을 먼저 찾는다', async t => {
+  const ctx = setup(t, '<section><h2>서비스</h2><button data-sm-id="a1">지도</button><button>지도</button></section>'
+    + '<section><h2>다른 구역</h2><button>지도</button></section>')
+  ctx.actionMemory = { a1: { label: '지도', href: 'https://example.test/map', section: '서비스' } }
+  const buttons = ctx.doc.querySelectorAll('button')
+  const clicks = []
+  const assigned = []
+  ctx.doc.addEventListener('click', event => clicks.push(event.target))
+  ctx.location = { assign: href => assigned.push(href) }
+  const command = { action: 'OPEN', target: 'a1' }
+  assert.equal((await runCommand(command, ctx)).ok, true)
+  assert.deepEqual(clicks, [buttons[1]])
+  buttons[1].remove()
+  assert.equal((await runCommand(command, ctx)).ok, true)
+  assert.deepEqual(clicks, [buttons[1]])
+  assert.deepEqual(assigned, ['https://example.test/map'])
+})
+
+test('T-33 같은 주소·주소 없는 버튼의 글자 변경·기억 없는 ID는 그대로 누른다', async t => {
+  const ctx = setup(t, '<a data-sm-id="a1" href="/story">바뀐 제목</a><button data-sm-id="a2">좋아요 2</button>'
+    + '<a data-sm-id="a3" href="/unknown">기억 없는 링크</a>')
+  ctx.actionMemory = {
+    a1: { label: '처음 제목', href: 'https://example.test/story', section: '' },
+    a2: { label: '좋아요 1', href: '', section: '' },
+  }
+  const clicks = []
+  ctx.doc.addEventListener('click', event => { event.preventDefault(); clicks.push(event.target.dataset.smId) })
+  for (const target of ['a1', 'a2', 'a3']) assert.equal((await runCommand({ action: 'OPEN', target }, ctx)).ok, true)
+  assert.deepEqual(clicks, ['a1', 'a2', 'a3'])
+})
+
+test('T-33 바뀐 링크의 주소 복구도 위험 글자 확인과 confirmGuard를 유지한다', async t => {
+  const ctx = setup(t, '<a data-sm-id="a1" href="/other">안내</a>')
+  ctx.actionMemory = { a1: { label: '결제하기', href: 'https://example.test/pay', section: '' } }
+  const assigned = []
+  ctx.location = { assign: href => assigned.push(href) }
+  const command = { action: 'OPEN', target: 'a1' }
+  const pending = await runCommand(command, ctx)
+  assert.equal(pending.needsConfirm, true)
+  assert.deepEqual(assigned, [])
+  ctx.actionMemory.a1.href = 'https://example.test/changed-pay'
+  assert.equal((await runCommand(command, { ...ctx, confirmed: true, confirmGuard: pending.confirmGuard })).ok, false)
+  assert.deepEqual(assigned, [])
+  const next = await runCommand(command, ctx)
+  assert.equal((await runCommand(command, { ...ctx, confirmed: true, confirmGuard: next.confirmGuard })).ok, true)
+  assert.deepEqual(assigned, ['https://example.test/changed-pay'])
+})
+
+test('T-33 READ는 다시 찾은 링크를 읽고 기억한 주소로 직접 이동하지 않는다', async t => {
+  const ctx = setup(t, '<a data-sm-id="a1" href="/new">새 기사</a><a href="/old">원래 기사</a>')
+  ctx.actionMemory = { a1: { label: '원래 기사', href: 'https://example.test/old', section: '' } }
+  const sent = []
+  ctx.sendMessage = async (...args) => sent.push(args)
+  ctx.location = { assign: () => assert.fail('READ는 주소로 이동하지 않습니다') }
+  ctx.doc.addEventListener('click', () => assert.fail('READ는 링크를 누르지 않습니다'))
+  const command = { action: 'READ', target: 'a1' }
+  assert.equal((await runCommand(command, ctx)).ok, true)
+  assert.deepEqual(sent, [[MESSAGE_TYPES.SPEAK, { text: '원래 기사' }]])
+  ctx.doc.querySelector('a[href="/old"]').remove()
+  assert.equal((await runCommand(command, ctx)).ok, false)
+  assert.equal(sent.length, 1)
+  assert.equal(ctx.refreshes, 1)
+})

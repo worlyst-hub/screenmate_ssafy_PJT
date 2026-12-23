@@ -11,6 +11,18 @@ const matching = (page, ids) => page.meta.widgets?.find(widget => widget.kind ==
   && groupKey(widget.tabIds ?? []) === groupKey(ids))
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms))
 
+// 기사 목록으로 확인한 탭 묶음만 기억하고, 현재 수집에서 사라진 묶음은 버린다.
+function headlineTabGroups(meta, previous = {}) {
+  const groups = (meta.widgets ?? []).filter(widget => widget.kind === 'list' && widget.tabIds?.length >= 2)
+  const known = new Set([
+    ...(previous.headlineTabGroups ?? []),
+    ...(previous.widgets ?? []).filter(widget => widget.kind === 'list' && widget.role === 'headline').map(widget => widget.tabIds ?? []),
+    ...groups.filter(widget => widget.role === 'headline').map(widget => widget.tabIds),
+  ].map(groupKey))
+  return [...new Map(groups.filter(widget => known.has(groupKey(widget.tabIds)))
+    .map(widget => [groupKey(widget.tabIds), [...widget.tabIds]])).values()]
+}
+
 // 수집기가 탭으로 판정한 ID만 받는다. 이동 링크·폼 제출은 자동 실행하지 않는다.
 export function safeTab(doc, id, tabIds) {
   const el = find(doc, id)
@@ -20,8 +32,9 @@ export function safeTab(doc, id, tabIds) {
   const link = el.closest('[href]')
   if (link) {
     const href = link.getAttribute('href')?.trim()
-    // 빈 주소와 해시만 제자리 탭 조작으로 허용한다.
-    if (href && !href.startsWith('#')) return null
+    // 빈 주소·해시와 아무 동작도 없는 javascript 주소만 허용한다.
+    const noop = /^javascript:\s*(?:;|void\s*\(\s*0\s*\)\s*;?)?\s*$/i.test(href)
+    if (href && !href.startsWith('#') && !noop) return null
   }
   return el
 }
@@ -79,6 +92,7 @@ function saveTab(meta, tabId, widget, doc) {
 // 명령 뒤에는 남아 있는 탭의 기사 기억만 보존하고 현재 탭을 갱신한다.
 export function cacheSelectedTabs(page, previous = {}, doc = document) {
   const next = withActionMemory(page, doc)
+  next.meta.headlineTabGroups = headlineTabGroups(next.meta, previous)
   const validIds = new Set((next.meta.widgets ?? []).flatMap(widget => widget.tabIds ?? []))
   next.meta.tabItems = Object.fromEntries(Object.entries(previous.tabItems ?? {}).filter(([id]) => validIds.has(id)))
   const cachedIds = new Set(Object.values(next.meta.tabItems).flat().map(item => item.id))
@@ -98,12 +112,19 @@ export async function preloadTabs(initial, {
 } = {}) {
   const page = withActionMemory(initial, doc)
   page.meta.tabItems = {}
+  page.meta.headlineTabGroups = headlineTabGroups(page.meta, initial.meta)
   const address = doc.location.href
   const stopped = () => signal?.aborted || doc.location.href !== address
   const deadline = now() + 2000
-  const groups = [...new Map((page.meta.widgets ?? [])
-    .filter(widget => widget.kind === 'list' && widget.tabIds?.length >= 2)
-    .map(widget => [groupKey(widget.tabIds), widget])).values()].slice(0, 3)
+  const candidates = [...new Map((page.meta.widgets ?? [])
+    .filter(widget => widget.kind === 'list' && widget.tabIds?.length >= 2
+      && !['product', 'directory'].includes(widget.role))
+    .map(widget => [groupKey(widget.tabIds), widget])).values()]
+    .sort((a, b) => (a.top ?? 0) - (b.top ?? 0))
+  const headline = candidates.find(widget => widget.role === 'headline')
+  // 위쪽 피드는 다른 탭에서 기사 목록이 될 수 있다. 아래쪽 쇼핑 피드는 읽지 않는다.
+  const groups = headline ? candidates.filter(widget => widget === headline
+    || widget.role === 'feed' && (widget.top ?? 0) < (headline.top ?? 0)) : candidates.slice(0, 1)
   for (const widget of groups) {
     if (stopped() || now() >= deadline) break
     const original = widget.tabIds.find(id => page.meta.selectedTabs?.includes(id)
@@ -127,7 +148,10 @@ export async function preloadTabs(initial, {
         if (stopped() || now() >= deadline) break
         const next = await collect()
         if (stopped() || now() >= deadline) break
-        Object.assign(page.meta.actionMemory, withActionMemory(next, doc).meta.actionMemory)
+        page.meta.headlineTabGroups = headlineTabGroups(next.meta, { headlineTabGroups: page.meta.headlineTabGroups })
+        for (const [id, memory] of Object.entries(withActionMemory(next, doc).meta.actionMemory)) {
+          if (!Object.hasOwn(page.meta.actionMemory, id)) page.meta.actionMemory[id] = memory
+        }
         const list = matching(next, widget.tabIds)
         if (list) saveTab(page.meta, id, list, doc)
       }

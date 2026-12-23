@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { JSDOM } from 'jsdom'
-import { preloadTabs, cacheSelectedTabs } from './preload.js'
+import { preloadTabs, cacheSelectedTabs, safeTab, withActionMemory } from './preload.js'
 import { resolveActionTarget } from './executor.js'
 import { mockPseudoStyles, loadFixture } from './collect/fixture.js'
 import { collectPage } from './collect/index.js'
@@ -82,8 +82,18 @@ test('실제 수집기와 가상 포털의 탭 전환을 함께 실행한다', a
   tabs.forEach((tab, i) => tab.addEventListener('click', () => select(i)))
   select(0)
   const initial = await collectPage({ doc })
+  const initialMemory = withActionMemory(initial, doc).meta.actionMemory
+  const extra = doc.createElement('button')
+  extra.dataset.smId = 'new-action'
+  extra.textContent = '새 안내'
+  doc.body.append(extra)
   let time = 0
   const page = await preloadTabs(initial, { doc, now: () => time, sleep: async ms => { time += ms } })
+  for (const [id, memory] of Object.entries(initialMemory)) {
+    assert.deepEqual(page.meta.actionMemory[id], memory, `${id}: 처음 화면의 기억을 덮어쓰지 않는다`)
+  }
+  assert.equal(page.meta.actionMemory[extra.dataset.smId].label, '새 안내', '새 ID의 기억은 추가한다')
+  links.forEach((link, i) => assert.equal(doc.querySelectorAll('.stories a')[i], link, '링크 DOM을 재사용한다'))
   assert.equal(Object.keys(page.meta.tabItems).length, 3)
   tabs.forEach(tab => assert.ok(page.meta.tabItems[tab.dataset.smId].every(item => item.title.startsWith(tab.textContent))))
   assert.equal(tabs[0].getAttribute('aria-selected'), 'true')
@@ -109,12 +119,55 @@ test('가짜 시계: 바뀌지 않는 탭은 1000ms에 건너뛰고 전체 2000m
   assert.ok(skip.now() >= 1000 && skip.now() < 2000)
 })
 
-test('최대 세 묶음·묶음마다 여덟 탭만 읽는다', async t => {
+test('T-33 headline이 없으면 가장 위의 한 묶음만, 묶음마다 여덟 탭만 읽는다', async t => {
   const env = fixture(t, { groups: 4, tabs: 10 })
-  const page = await preloadTabs(await env.collect(), env)
-  assert.equal(Object.keys(page.meta.tabItems).length, 24)
-  assert.ok(env.clicks.every(id => /^t[0-2]-[0-7]$/.test(id)))
+  const initial = await env.collect()
+  initial.meta.widgets.forEach((widget, i) => { widget.role = 'feed'; widget.top = [400, 300, 100, 200][i] })
+  const page = await preloadTabs(initial, env)
+  assert.equal(Object.keys(page.meta.tabItems).length, 8)
+  assert.deepEqual(env.clicks, ['t2-1', 't2-2', 't2-3', 't2-4', 't2-5', 't2-6', 't2-7', 't2-0'])
   assert.deepEqual(env.selected, [0, 0, 0, 0])
+})
+
+test('T-33 가장 위 headline과 그 위 feed만 읽고 상품·목록판·아래 feed는 누르지 않는다', async t => {
+  const env = fixture(t, { groups: 6 })
+  const initial = await env.collect()
+  const roles = ['headline', 'product', 'feed', 'directory', 'headline', 'feed']
+  const tops = [500, 0, 100, 50, 200, 300]
+  initial.meta.widgets.forEach((widget, i) => { widget.role = roles[i]; widget.top = tops[i] })
+  const page = await preloadTabs(initial, env)
+  assert.deepEqual(env.clicks, ['t2-1', 't2-2', 't2-0', 't4-1', 't4-2', 't4-0'])
+  assert.deepEqual(Object.keys(page.meta.tabItems), ['t2-0', 't2-1', 't2-2', 't4-0', 't4-1', 't4-2'])
+  assert.deepEqual(env.selected, [0, 0, 0, 0, 0, 0])
+})
+
+test('T-33 product·directory 묶음뿐이면 미리 읽지 않는다', async t => {
+  const env = fixture(t, { groups: 2 })
+  const initial = await env.collect()
+  initial.meta.widgets[0].role = 'product'
+  initial.meta.widgets[1].role = 'directory'
+  const page = await preloadTabs(initial, env)
+  assert.deepEqual(env.clicks, [])
+  assert.deepEqual(page.meta.tabItems, {})
+})
+
+test('T-33 고른 묶음의 원래 탭이 이동 링크면 다른 묶음으로 대신하지 않는다', async t => {
+  for (const role of ['headline', 'feed']) {
+    const env = fixture(t, { groups: 3 })
+    const link = env.doc.createElement('a')
+    link.dataset.smId = 't0-0'
+    link.href = '/sports'
+    link.setAttribute('role', 'tab')
+    link.setAttribute('aria-selected', 'true')
+    link.textContent = '스포츠'
+    link.addEventListener('click', () => assert.fail('원래 탭의 실제 주소를 누르면 안 됩니다'))
+    env.doc.querySelector('[data-sm-id="t0-0"]').replaceWith(link)
+    const initial = await env.collect()
+    initial.meta.widgets.forEach((widget, i) => { widget.role = i === 0 ? role : 'feed'; widget.top = i * 100 })
+    const page = await preloadTabs(initial, env)
+    assert.deepEqual(env.clicks, [])
+    assert.deepEqual(page.meta.tabItems, {})
+  }
 })
 
 test('다른 페이지로 이동하는 링크 탭과 연결된 form 제출 버튼을 누르지 않는다', async t => {
@@ -137,6 +190,41 @@ test('다른 페이지로 이동하는 링크 탭과 연결된 form 제출 버�
   assert.deepEqual(env.clicks, [])
   assert.equal(unsafeClicks, 0)
   assert.deepEqual(Object.keys(page.meta.tabItems), ['t0-0'])
+})
+
+test('T-32 safeTab은 아무 동작도 없는 javascript 주소만 추가로 허용한다', t => {
+  const { doc } = fixture(t)
+  const link = doc.createElement('a')
+  link.dataset.smId = 't0-1'
+  link.setAttribute('role', 'tab')
+  link.textContent = '탭'
+  doc.querySelector('[data-sm-id="t0-1"]').replaceWith(link)
+  for (const href of ['', '#', '#news', 'javascript:;', 'javascript:', 'javascript:void(0)',
+    'javascript:void(0);', ' JavaScript: ; ', ' JAVASCRIPT: VOID ( 0 ) ; ', 'javascript:  ']) {
+    link.setAttribute('href', href)
+    assert.equal(safeTab(doc, 't0-1', ['t0-0', 't0-1']), link, href)
+  }
+  for (const href of ['https://example.test/', '/news', '//example.test/', 'javascript:alert(1)',
+    'javascript:void(1)', 'javascript:void(0);alert(1)', 'javascript:;alert(1)',
+    'javascript:void(alert(1))', 'javascript:void(0)//주석', 'javascript:;;', 'data:text/html,news']) {
+    link.setAttribute('href', href)
+    assert.equal(safeTab(doc, 't0-1', ['t0-0', 't0-1']), null, href)
+  }
+  link.setAttribute('href', 'javascript:;')
+  assert.equal(safeTab(doc, 't0-1', ['t0-0']), null, '수집된 탭만 허용한다')
+})
+
+test('T-32 headline 기억은 탭 순서와 무관하지만 다른 묶음으로 이어지지 않는다', async t => {
+  const env = fixture(t, { groups: 2 })
+  const initial = await env.collect()
+  initial.meta.widgets[0].role = 'headline'
+  const first = cacheSelectedTabs(initial, {}, env.doc)
+  const next = await env.collect()
+  next.meta.widgets.forEach(widget => { widget.role = 'feed'; widget.tabIds.reverse() })
+  const page = cacheSelectedTabs(next, first.meta, env.doc)
+  assert.deepEqual(page.meta.headlineTabGroups, [['t0-2', 't0-1', 't0-0']])
+  next.meta.widgets[0].tabIds = ['t0-0', 't0-1', 'new-tab']
+  assert.deepEqual(cacheSelectedTabs(next, page.meta, env.doc).meta.headlineTabGroups, [])
 })
 
 test('닫기 신호에는 다음 탭을 읽지 않고 원래 선택만 복원한다', async t => {

@@ -3,6 +3,193 @@ import assert from 'node:assert/strict'
 import { collectPage } from './index.js'
 import { loadFixture } from './fixture.js'
 import { linkWidgets } from './widgets.js'
+import { buildWidgetView } from '../view/widgetView.js'
+import { preloadTabs, cacheSelectedTabs } from '../preload.js'
+
+async function rankedFixture(t) {
+  const doc = await loadFixture(t, 'easy-widgets-ranked')
+  const tabs = [...doc.querySelectorAll('.news-board [role="tab"]')]
+  const clicks = []
+  doc.querySelectorAll('img').forEach(img => {
+    img.getBoundingClientRect = () => ({ width: img.width, height: img.height, left: 0, top: 0 })
+  })
+  tabs.forEach(tab => tab.addEventListener('click', event => {
+    event.preventDefault()
+    clicks.push(tab)
+    tabs.forEach(button => {
+      button.setAttribute('aria-selected', String(button === tab))
+      doc.getElementById(button.getAttribute('aria-controls')).hidden = button !== tab
+    })
+  }))
+  let time = 0
+  return { doc, tabs, clicks, now: () => time, sleep: async ms => { time += ms } }
+}
+
+test('T-32 미리 읽기 없이도 이전 headline 묶음의 제목과 다섯 탭을 유지한다', async t => {
+  const { doc, tabs } = await rankedFixture(t)
+  const first = await collectPage({ doc })
+  const before = buildWidgetView(first.model, first.meta).main[0]
+  let previous = first.meta
+  for (const tab of [tabs.at(-1), ...tabs.slice(0, -1)]) {
+    tab.click()
+    const page = cacheSelectedTabs(await collectPage({ doc }), previous, doc)
+    previous = page.meta
+    const main = buildWidgetView(page.model, page.meta).main[0]
+    assert.equal(main.title, '오늘의 소식')
+    assert.deepEqual(main.tabIds, before.tabIds)
+    assert.deepEqual(main.tabs.map(item => item.label), ['뉴스', '스포츠', '연예', '경제', '많이 본'])
+    assert.equal(main.tabs.find(item => item.selected).id, tab.dataset.smId)
+    if (tab !== tabs.at(-1)) assert.equal(main.items.filter(item => item.image).length, 2)
+    else {
+      assert.equal(main.items.length, 8)
+      assert.equal(main.role, 'feed', '수집기의 피드 판별은 유지한다')
+      assert.ok(main.items.every(item => item.image && !item.source))
+      assert.equal(main.items[0].title, '주민들이 함께 만든 마을 정원이 문을 엽니다 마을신문')
+      assert.ok(main.items.every(item => !/^\d/.test(item.title)))
+    }
+  }
+})
+
+test('T-32 스포츠는 누르지 않고 나머지 탭을 저장·복원하며 피드 탭 재수집에도 유지한다', async t => {
+  const env = await rankedFixture(t)
+  const { doc, tabs, clicks } = env
+  const initial = await collectPage({ doc })
+  const page = await preloadTabs(initial, env)
+  const ids = tabs.map(tab => tab.dataset.smId)
+  const cachedIds = ids.filter((_, index) => index !== 1)
+  assert.deepEqual(Object.keys(page.meta.tabItems), cachedIds)
+  assert.deepEqual(clicks, [tabs[2], tabs[3], tabs[4], tabs[0]])
+  assert.equal(tabs[0].getAttribute('aria-selected'), 'true', '원래 탭을 복원한다')
+  const ranked = page.meta.tabItems[ids.at(-1)]
+  assert.equal(ranked.length, 8)
+  assert.ok(ranked.every(item => item.image && !item.source && !/^\d/.test(item.title)))
+  const cachedView = buildWidgetView(page.model, page.meta, { selectedTabs: { [initial.meta.widgets.find(item => item.tabIds?.length === 5).key]: ids.at(-1) } })
+  assert.equal(cachedView.main[0].items[0].title, ranked[0].title)
+  tabs.at(-1).click()
+  const refreshed = cacheSelectedTabs(await collectPage({ doc }), page.meta, doc)
+  assert.deepEqual(Object.keys(refreshed.meta.tabItems), cachedIds)
+  for (const id of cachedIds.slice(0, -1)) {
+    assert.deepEqual(refreshed.meta.tabItems[id], page.meta.tabItems[id])
+    for (const item of page.meta.tabItems[id]) {
+      assert.deepEqual(refreshed.meta.actionMemory[item.id], page.meta.actionMemory[item.id])
+    }
+  }
+  const main = buildWidgetView(refreshed.model, refreshed.meta).main[0]
+  assert.equal(main.title, '오늘의 소식')
+  assert.deepEqual(main.tabIds, ids)
+  assert.equal(main.tabs.at(-1).selected, true)
+  assert.equal(main.items[0].title, ranked[0].title)
+})
+
+test('T-32 피드에서 열어도 미리 읽은 다른 패널의 headline을 기억한다', async t => {
+  const env = await rankedFixture(t)
+  const { doc, tabs } = env
+  tabs.at(-1).click()
+  const initial = await collectPage({ doc })
+  assert.equal(initial.meta.widgets.find(widget => widget.tabIds?.length === 5).role, 'feed')
+  assert.equal(buildWidgetView(initial.model, initial.meta).main[0].title, '뉴스')
+  const page = await preloadTabs(initial, env)
+  const main = buildWidgetView(page.model, page.meta).main[0]
+  assert.equal(main.title, '오늘의 소식')
+  assert.equal(main.tabs.length, 5)
+  assert.equal(main.tabs.at(-1).selected, true)
+  assert.equal(tabs.at(-1).getAttribute('aria-selected'), 'true')
+  assert.deepEqual(page.meta.headlineTabGroups, [tabs.map(tab => tab.dataset.smId)])
+})
+
+test('T-32 피드로 바뀐 기사 탭 묶음은 아래쪽 다른 탭 기사 목록에 밀리지 않는다', async t => {
+  const env = await rankedFixture(t)
+  const { doc, tabs } = env
+  const page = await preloadTabs(await collectPage({ doc }), env)
+  tabs.at(-1).click()
+  const next = cacheSelectedTabs(await collectPage({ doc }), page.meta, doc)
+  const board = next.meta.widgets.find(widget => widget.tabIds?.length === 5)
+  const other = next.meta.widgets.find(widget => widget.kind === 'list' && widget.title === '뉴스')
+  assert.equal(board.role, 'feed')
+  Object.assign(other, { role: 'headline', tabIds: board.tabIds.slice(0, 2), top: (board.top ?? 0) + 1000 })
+  assert.equal(buildWidgetView(next.model, next.meta).main[0].title, '오늘의 소식')
+})
+
+test('T-32 미리 읽을 수 없는 탭도 첫 headline을 기억하며 사라진 묶음은 잊는다', async t => {
+  const env = await rankedFixture(t)
+  const { doc, tabs, clicks } = env
+  tabs.forEach(tab => tab.setAttribute('href', 'https://example.test/other'))
+  const page = await preloadTabs(await collectPage({ doc }), env)
+  assert.deepEqual(page.meta.tabItems, {})
+  assert.deepEqual(clicks, [])
+  tabs.at(-1).click()
+  const refreshed = cacheSelectedTabs(await collectPage({ doc }), page.meta, doc)
+  assert.equal(buildWidgetView(refreshed.model, refreshed.meta).main[0].title, '오늘의 소식')
+  assert.equal(buildWidgetView(refreshed.model, refreshed.meta).main[0].tabs.length, 5)
+  const board = doc.querySelector('.news-board')
+  board.remove()
+  const removed = cacheSelectedTabs(await collectPage({ doc }), refreshed.meta, doc)
+  assert.deepEqual(removed.meta.headlineTabGroups, [])
+  assert.deepEqual(removed.meta.tabItems, {})
+  doc.querySelector('main').prepend(board)
+  const returned = cacheSelectedTabs(await collectPage({ doc }), removed.meta, doc)
+  assert.deepEqual(returned.meta.headlineTabGroups, [])
+  assert.equal(buildWidgetView(returned.model, returned.meta).main[0].title, '뉴스')
+})
+
+test('T-32 모든 패널이 feed인 묶음은 주요 목록으로 고정하지 않는다', async t => {
+  const env = await rankedFixture(t)
+  const { doc, tabs } = env
+  const popular = doc.querySelector('#popular ol')
+  for (const panel of doc.querySelectorAll('.news-board [role="tabpanel"]')) {
+    if (panel.id !== 'popular') panel.replaceChildren(popular.cloneNode(true))
+  }
+  const page = await preloadTabs(await collectPage({ doc }), env)
+  assert.deepEqual(page.meta.headlineTabGroups, [])
+  assert.equal(buildWidgetView(page.model, page.meta).main[0].title, '뉴스')
+  tabs.at(-1).click()
+  const refreshed = cacheSelectedTabs(await collectPage({ doc }), page.meta, doc)
+  assert.deepEqual(refreshed.meta.headlineTabGroups, [])
+  assert.equal(buildWidgetView(refreshed.model, refreshed.meta).main[0].title, '뉴스')
+})
+
+test('T-32 기억한 기사 탭이어도 product·directory는 주요 목록으로 고정하지 않는다', async t => {
+  const { doc, tabs } = await rankedFixture(t)
+  const first = await collectPage({ doc })
+  tabs.at(-1).click()
+  const page = cacheSelectedTabs(await collectPage({ doc }), first.meta, doc)
+  const widget = page.meta.widgets.find(item => item.tabIds?.length === 5)
+  for (const role of ['product', 'directory']) {
+    widget.role = role
+    assert.equal(buildWidgetView(page.model, page.meta).main[0].title, '뉴스')
+  }
+})
+
+test('T-32 숨은 "위,"와 두 묶음으로 나뉜 순위 목록도 숫자 없이 1위부터 차례로 보여 준다', async t => {
+  const { doc, tabs } = await rankedFixture(t)
+  tabs.at(-1).click()
+  const panel = doc.getElementById('popular')
+  const titles = [...panel.querySelectorAll('a')].map((_, i) => `${'긴'.repeat(i === 4 ? 12 : 1)} 마을 소식 제목을 차례대로 보여 줍니다 ${'가나다라마바사아'[i]}`)
+  const row = (title, i) => `<li><a href="/popular/${i + 1}"><em>${i + 1} <span style="display:none">위,</span></em>`
+    + `<div><strong>${title}</strong></div><img src="https://images.example.test/p${i}.jpg" width="137" height="77" alt=""></a></li>`
+  panel.innerHTML = `<div>${[0, 4].map(start => `<div class="half"><div><ul>${titles.slice(start, start + 4)
+    .map((title, i) => row(title, start + i)).join('')}</ul></div></div>`).join('')}</div>`
+  const { meta } = await collectPage({ doc })
+  assert.deepEqual(meta.widgets.find(widget => widget.tabIds?.length === 5).items.map(item => item.title), titles)
+})
+
+test('T-32 순위 구분 표시 없는 숫자·소수·날짜·제목의 1위는 보존한다', async t => {
+  const { doc, tabs } = await rankedFixture(t)
+  tabs.at(-1).click()
+  const titles = [
+    '2026년 우리 마을에서 새롭게 시작하는 문화 행사',
+    '3.1운동을 기억하는 주민 전시회가 열립니다',
+    '2.5배 넓어진 도서관에서 주민 강좌를 엽니다',
+    '1위에 오른 지역 선수의 특별한 훈련 이야기',
+    '10 가지 생활 속 안전 수칙을 함께 알아봅니다',
+    '12월 주민 센터 문화 강좌 신청을 시작합니다',
+    '주민들이 직접 뽑은 인기 1위 도서가 공개됐습니다',
+    '3위권 진입을 목표로 하는 우리 마을 선수들',
+  ]
+  doc.querySelectorAll('#popular a').forEach((link, i) => { link.lastChild.textContent = titles[i] })
+  const page = await collectPage({ doc })
+  assert.deepEqual(page.meta.widgets.find(widget => widget.tabIds?.length === 5).items.map(item => item.title), titles)
+})
 
 test('T-31 온도만 있는 기사·동영상 제목은 날씨 링크가 아니다', () => {
   for (const label of [

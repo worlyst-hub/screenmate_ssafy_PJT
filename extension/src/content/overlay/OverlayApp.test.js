@@ -372,6 +372,10 @@ test('쉬운 화면의 실제 컴포넌트와 명령 연결', async t => {
     controls.showResult({ message: '주문할까요?', needsConfirm: true }, () => { accepted++ })
     await nextTick()
     assert.equal(root.querySelector('.sm-command-status[role="status"]').textContent, '주문할까요?')
+    // T-34 안내줄은 본문을 밀지 않는 맨 끝의 높이 0 층에 뜨고, 아래 버튼 누르기를 막지 않는다.
+    assert.equal(root.querySelector('.sm-easy').lastElementChild, root.querySelector('.sm-command-status').parentElement)
+    assert.match(styles, /\.sm-status-layer \{ position: sticky;[^}]*height: 0; pointer-events: none;/)
+    assert.match(styles, /\.sm-easy \.sm-command-status \{ position: absolute;/)
     child.mock.timers.tick(3000)
     await nextTick()
     assert.equal(root.querySelector('.sm-command-status'), null)

@@ -74,10 +74,12 @@ export function buildWidgetView(model, meta, { interests = null, expanded = {}, 
   }
   const articles = items => [...byTop(items.filter(widget => !isVideo(widget))), ...byTop(items.filter(isVideo))]
   // 탭 묶음(예: 오늘의 소식 뉴스·스포츠·연예)은 연 순간 어느 탭이든 항상 주요 목록이다. 관심사는 탭 순서만 정한다.
-  // 상품·피드·목록판의 탭(예: 쇼핑 디지털/가전·식품)은 주요 목록으로 고정하지 않는다.
+  // 기사 목록이었던 같은 탭 묶음은 피드 패널에서도 유지한다. 상품·목록판은 계속 제외한다.
+  const wasHeadline = widget => (meta.headlineTabGroups ?? []).some(ids => ids.length === widget.tabIds?.length
+    && ids.every(id => widget.tabIds.includes(id)))
   const tabbedLists = lists.filter(widget => widget.tabIds?.length >= 2 && !isInfoList(widget)
-    && !['directory', 'feed', 'product'].includes(widget.role))
-  const tabbed = byTop(tabbedLists.filter(widget => widget.role === 'headline'))[0] ?? byTop(tabbedLists)[0]
+    && !['directory', 'product'].includes(widget.role) && (widget.role !== 'feed' || wasHeadline(widget)))
+  const tabbed = byTop(tabbedLists.filter(widget => widget.role === 'headline' || wasHeadline(widget)))[0] ?? byTop(tabbedLists)[0]
   let picked = tabbed ?? interested[0] ?? articles(headlines)[0] ?? articles(plain)[0] ?? byTop(lists)[0]
   // 기사 목록 위젯이 없고(동영상·상품뿐) 기사 제목 구역(headline)이 있으면, 같은 이름 구역의 긴 제목 링크를 모아 쓴다.
   if (!tabbed && !interested.length && (isVideo(picked) || !['headline', undefined].includes(picked.role))) {

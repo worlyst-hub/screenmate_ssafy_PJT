@@ -21,10 +21,16 @@ const usableAction = el => el && isVisible(el) && !el.matches(':disabled, [disab
 
 export function resolveActionTarget(id, doc, memory) {
   const original = [...doc.querySelectorAll('[data-sm-id]')].find(el => el.dataset.smId === id)
-  if (usableAction(original)) return { el: original, memory: null }
+  const currentHref = original?.matches('a[href]') ? original.href : ''
+  // 같은 ID가 다른 링크에 재사용되면 글자가 같아도 원래 대상으로 취급하지 않는다.
+  const changedHref = memory && (memory.href ? currentHref !== memory.href : /^https?:/i.test(currentHref))
+  if (usableAction(original) && !changedHref) return { el: original, memory: null }
   if (!memory) return null
-  const candidates = [...doc.querySelectorAll('a[href], button, [role="link"], [role="button"]')].filter(usableAction)
-  const sameHref = memory.href && candidates.find(el => el.matches('a[href]') && el.href === memory.href)
+  const candidates = [...doc.querySelectorAll('a[href], button, [role="link"], [role="button"]')]
+    .filter(el => usableAction(el) && !(changedHref && el === original))
+  // 'javascript:;'·'#'처럼 여러 탭이 함께 쓰는 주소로는 대상을 가려낼 수 없다.
+  const ownHref = /^https?:/i.test(memory.href ?? '') && !memory.href.endsWith('#')
+  const sameHref = ownHref && candidates.find(el => el.matches('a[href]') && el.href === memory.href)
   if (sameHref) return { el: sameHref, memory }
   const sameLabel = candidates.filter(el => maskText(getLabel(el)) === memory.label
     && (!memory.section || actionSection(el) === memory.section))

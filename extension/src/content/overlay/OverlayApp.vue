@@ -258,7 +258,6 @@ const readAction = id => props.runCommand({ action: 'READ', target: id })
 <template>
   <div ref="root" class="sm-easy" :class="{ 'sm-high-contrast': settings?.high_contrast }" :data-default-mode="defaultMode" :data-size="size" :style="theme">
     <TopBar :site-name="view?.header.siteName || '페이지 안내'" :site-address="meta?.host" :scale="scale" @resize="changeScale" @refresh="refresh" @read="readPage" @close="onClose" />
-    <p v-if="status" class="sm-command-status" role="status">{{ status }}</p>
     <ConfirmCard v-if="confirmation" :message="confirmation.message" @accept="acceptConfirmation" @cancel="confirmation = null" />
     <div class="sm-content">
       <p v-if="model === undefined" role="status">불러오는 중이에요</p>
@@ -278,5 +277,6 @@ const readAction = id => props.runCommand({ action: 'READ', target: id })
       <HomeScreen v-else-if="view.screen === 'home'" :home="view.home" @open="openAction" @read="readPage" @command="runCommand" @select="select" @hidden="onClose" />
       <DetailScreen v-else :detail="view.detail" @back="select('home')" @select="select" @open="openAction" @read="readAction" @expand="expanded[$event] = true" />
     </div>
+    <div class="sm-status-layer"><p v-if="status" class="sm-command-status" role="status">{{ status }}</p></div>
   </div>
 </template>

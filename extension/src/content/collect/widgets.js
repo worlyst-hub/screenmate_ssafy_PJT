@@ -6,6 +6,15 @@ import { sectionRole, temperaturePattern } from './roles.js'
 const prevName = /^(?:이전|prev(?:ious)?|◀)(?:\s*(?:페이지|목록|슬라이드|page|slide|보기))*$/i
 const nextName = /^(?:다음|next|▶)(?:\s*(?:페이지|목록|슬라이드|page|slide|보기))*$/i
 
+// 순위 구분이 분명한 접두어만 뗀다. 연도·소수·'1위에' 같은 기사 제목은 보존한다.
+const stripRank = title => title.replace(/^\d+\s*(?:위(?=[\s,.:)]|$)\s*[,.:)]?\s*|[.)](?!\d)\s*)/, '').trim()
+// '위,'가 화면에 안 보이는 글자라 숫자만 읽히는 순위 표시는, 순위 전용 요소가 있을 때만 숫자를 뗀다.
+const listTitle = (title, link) => {
+  const badge = [...link.querySelectorAll('*')].map(el => el.textContent.trim().match(/^(\d{1,3})\s*위\s*,?$/)).find(Boolean)
+  const stripped = stripRank(title)
+  return badge && stripped === title ? title.replace(new RegExp(`^${badge[1]}(?=\\s)\\s*`), '') : stripped
+}
+
 // 기존 화면에서 숨긴 넘기기 조작은 위젯 안에서만 다시 사용한다.
 export function collectWidgets({ doc, groups, sections, info, options, tag, sensitiveElements = [] }) {
   const read = el => maskText(readVisibleText(el, options))
@@ -94,7 +103,7 @@ export function collectWidgets({ doc, groups, sections, info, options, tag, sens
           // 지난 수집에서 위젯 전용으로 붙인 ID도 이번 수집의 사용 목록에 남긴다.
           tag(link, 'a')
           itemLinks.set(link.getAttribute('data-sm-id'), link)
-          return { id: link.getAttribute('data-sm-id'), title: read(link) || maskText(getLabel(link, options)),
+          return { id: link.getAttribute('data-sm-id'), title: listTitle(read(link) || maskText(getLabel(link, options)), link),
             source, image: photo ? photo.currentSrc || photo.src : null }
         }).filter(item => !seen.has(item.id))
         if (items.length < (photoCards ? 2 : 3)) continue
@@ -110,6 +119,8 @@ export function collectWidgets({ doc, groups, sections, info, options, tag, sens
   // 같은 상자 안의 사진 목록과 글자 목록은 한 위젯으로 합친다. 사진·출처가 있는 항목이 3개 이상이어야 기사·글 목록으로 본다.
   for (const { box, parent, section, items, top } of byBox.values()) {
     if (items.length < 3 || items.filter(item => item.image || item.source).length < 2) continue
+    // 바깥 상자에서 먼저 찾은 항목이 앞에 오지 않도록 페이지에 놓인 순서로 맞춘다 (순위 1·2·3 유지)
+    items.sort((a, b) => itemLinks.get(a.id).compareDocumentPosition(itemLinks.get(b.id)) & 4 ? -1 : 1)
     // 제목이 모두 같은 목록(LIVE·LIVE·LIVE 같은 표시)은 기사·글 목록이 아니다
     if (new Set(items.map(item => item.title)).size < 3) continue
     const boxIds = new Set([...box.querySelectorAll('[data-sm-id]')].map(el => el.getAttribute('data-sm-id')))

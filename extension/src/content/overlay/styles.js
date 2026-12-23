@@ -177,6 +177,9 @@ export const styles = `
   .sm-empty button { display: inline-flex; align-items: center; gap: 8px; }
   .sm-others > .sm-category-grid { flex-basis: 100%; }
   .sm-command-status, .sm-confirm { margin: 16px; padding: 16px; background: var(--sm-card); color: var(--sm-ink); border: 2px solid var(--sm-ink); }
+  /* 안내줄이 본문을 밀면 누르려던 버튼 자리가 바뀌므로 화면 아래에 겹쳐 띄운다 (높이 0인 층이라 자리를 차지하지 않는다). */
+  .sm-status-layer { position: sticky; bottom: 0; z-index: 3; height: 0; pointer-events: none; }
+  .sm-easy .sm-command-status { position: absolute; left: 50%; bottom: 24px; width: max-content; max-width: calc(100% - 32px); margin: 0; border-radius: 12px; transform: translateX(-50%); }
   .sm-confirm { position: sticky; top: 0; z-index: 3; }
   .sm-confirm div { display: flex; flex-wrap: wrap; gap: 12px; }
   .sm-menu { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
