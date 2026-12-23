@@ -35,7 +35,10 @@ def build_request(model, prompt, text):
     if model.startswith("gpt-6"):
         # GMS는 gpt-6-sol을 Responses API로 안내한다. 기본 추론은 느려서 끄고, 화면 내용은 저장하지 않게 한다.
         return "/responses", {
-            "model": model, "instructions": prompt, "input": text,
+            "model": model,
+            "input": [{"role": "developer", "content": prompt}, {"role": "user", "content": text}],
+            # 짧은 대화에서 JSON 대신 일반 글로 답하는 일이 있어 형식을 강제한다.
+            "text": {"format": {"type": "json_object"}},
             "reasoning": {"effort": "none"}, "store": False,
         }
     return "/chat/completions", {"model": model, "messages": [

@@ -48,6 +48,7 @@ class GMSIntegrationTests(APITestCase):
         self.assertEqual(post.call_args.args[0], "https://gms.example/v1/responses")
         self.assertEqual(post.call_args.kwargs["json"]["model"], "gpt-6-sol")
         self.assertEqual(post.call_args.kwargs["json"]["reasoning"], {"effort": "none"})
+        self.assertEqual(post.call_args.kwargs["json"]["text"], {"format": {"type": "json_object"}})
         self.assertIs(post.call_args.kwargs["json"]["store"], False)
 
     def test_previous_model_still_uses_chat_completions(self, post):
