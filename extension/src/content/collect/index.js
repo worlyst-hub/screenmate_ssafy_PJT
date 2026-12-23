@@ -262,6 +262,69 @@ function cellLabel(el, options) {
   return ''
 }
 
+// 같은 부모 아래 태그와 글자가 같은 두 칸이면 넘겨 보기 목록이 만든 복제 칸이다.
+function isClonedCell(first, el) {
+  let cell = el
+  while (cell.parentElement && !cell.parentElement.contains(first)) cell = cell.parentElement
+  const original = Array.from(cell.parentElement?.children ?? []).find(child => child.contains(first))
+  return Boolean(original) && cell !== el && original !== first && original !== cell
+    && original.tagName === cell.tagName
+    && normalizeText(original.textContent) === normalizeText(cell.textContent)
+}
+
+function readerLabel(el, options) {
+  const win = el.ownerDocument.defaultView
+  // 크기나 위치로만 숨긴 링크 내부 글자를 읽되, 명시적 숨김과 입력값은 제외한다.
+  const read = (node, readerOnly = false) => {
+    if (node.nodeType === 3) return readerOnly ? node.nodeValue : ''
+    if (node.nodeType !== 1 || node.hidden || node.getAttribute('aria-hidden') === 'true'
+      || node.matches('input, textarea, select') || isNoise(node)) return ''
+    const style = win.getComputedStyle(node)
+    if (style.display === 'none' || ['hidden', 'collapse'].includes(style.visibility)
+      || style.opacity === '0') return ''
+    const hiddenByLayout = readerOnly || !options.isVisible(node)
+    return Array.from(node.childNodes, child => read(child, hiddenByLayout)).join(' ')
+  }
+  return maskText(normalizeText(read(el)))
+}
+
+function advertisementTabs(candidates, options) {
+  const excluded = new Set()
+  const rows = new Map()
+  // 구역 제목과 이름이 같은 링크는 제목 태그 밖에 있어도 내용이 아니라 제목으로 본다.
+  const headingNames = new Set(Array.from(candidates[0]?.el.ownerDocument.querySelectorAll('h2, h3, h4') ?? [],
+    heading => normalizeText(heading.textContent)).filter(Boolean))
+  for (const { el } of candidates) {
+    const row = el.closest('[role="tablist"]') ?? (el.matches('[role="tab"]') ? el.parentElement : null)
+    if (!row) continue
+    if (!rows.has(row)) {
+      let onlyAds = false
+      for (let box = row.parentElement; box && !box.matches('body, html'); box = box.parentElement) {
+        const content = Array.from(box.querySelectorAll('a[href], [role="link"]')).filter(link => {
+          if (row.contains(link) || link.matches('[role="tab"]') || link.closest('[role="tablist"]')
+            || link.closest('h1, h2, h3, h4, h5, h6, [role="heading"]')
+            || link.querySelector('h1, h2, h3, h4, h5, h6, [role="heading"]')
+            || headingNames.has(normalizeText(link.textContent))) return false
+          return !isCarouselControl(link, getLabel(link, options), options)
+        })
+        if (content.length) {
+          onlyAds = content.every(link => {
+            for (let parent = link; parent && box.contains(parent); parent = parent.parentElement) {
+              if (isAdvertisement(parent)) return true
+            }
+            return false
+          })
+          break
+        }
+        if (box.matches('section, article, aside, main, [role="region"]')) break
+      }
+      rows.set(row, onlyAds)
+    }
+    if (rows.get(row)) excluded.add(el)
+  }
+  return excluded
+}
+
 // keep(candidate)가 참인 버튼(바로가기·계정·검색)은 이름을 그대로 두고, 겹치면 다른 쪽을 보완한다.
 function distinguishLabels(candidates, options, keep = () => false) {
   const count = labels => {
@@ -275,7 +338,7 @@ function distinguishLabels(candidates, options, keep = () => false) {
   const labels = candidates.map(candidate => {
     if (originalCounts.get(candidate.label) <= 1 || keep(candidate)) return candidate.label
     const cell = candidate.kind === 'link' && Array.from(candidate.label).length <= 6
-      ? cellLabel(candidate.el, options) : ''
+      ? readerLabel(candidate.el, options) || cellLabel(candidate.el, options) : ''
     return cell ? `${candidate.label} · ${cell}`.slice(0, 80)
       : withContext(candidate.label, regionLabel(candidate.el, options))
   })
@@ -389,9 +452,13 @@ export async function collectPage({
           const scope = dialogRoot ?? (navigation ? 'nav' : 'body')
           if (!seenLinks.has(scope)) seenLinks.set(scope, new Map())
           const links = seenLinks.get(scope)
-          if (!links.has(label)) links.set(label, new Set())
-          if (links.get(label).has(href)) continue
-          links.get(label).add(href)
+          if (!links.has(label)) links.set(label, new Map())
+          if (links.get(label).has(href)) {
+            // 위젯 수집에서도 한 목록 안의 복제 칸은 다시 살리지 않는다. 다른 목록의 같은 기사는 남긴다.
+            if (isClonedCell(links.get(label).get(href), el)) visibility.set(el, false)
+            continue
+          }
+          links.get(label).set(href, el)
         }
         const candidate = { el, label, kind, heading: dialog ? dialogHeading : precedingHeading, dialog }
         if (navigation) {
@@ -443,6 +510,10 @@ export async function collectPage({
     && !required.has(candidate.el) && !isAccountLabel(candidate.label)
     && !/^(?:검색|search)$/i.test(candidate.label)
     && isScreenControl(candidate.el, candidate.label, options)).map(candidate => candidate.el))
+  for (const el of advertisementTabs(allCandidates.filter(candidate => !candidate.dialog), options)) {
+    controls.add(el)
+    visibility.set(el, false)
+  }
   const iconElements = new Map(allCandidates.flatMap(candidate => {
     const icon = actionIcon(candidate.el, options)
     return icon ? [[candidate.el, icon]] : []

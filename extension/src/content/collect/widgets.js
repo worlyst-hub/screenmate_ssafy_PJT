@@ -132,6 +132,8 @@ export function collectWidgets({ doc, groups, sections, info, options, tag, sens
   // 같은 상자 안의 사진 목록과 글자 목록은 한 위젯으로 합친다. 사진·출처가 있는 항목이 3개 이상이어야 기사·글 목록으로 본다.
   for (const { box, parent, section, items, top } of byBox.values()) {
     if (items.length < 3 || items.filter(item => item.image || item.source).length < 2) continue
+    // 사진 없이 몇 칸에만 붙은 글자는 출처가 아니라 묶음 이름이다 (서비스 목록을 기사 목록으로 보지 않는다)
+    if (!items.some(item => item.image) && items.filter(item => item.source).length * 3 < items.length) continue
     // 바깥 상자에서 먼저 찾은 항목이 앞에 오지 않도록 페이지에 놓인 순서로 맞춘다 (순위 1·2·3 유지)
     items.sort((a, b) => itemLinks.get(a.id).compareDocumentPosition(itemLinks.get(b.id)) & 4 ? -1 : 1)
     // 제목이 모두 같은 목록(LIVE·LIVE·LIVE 같은 표시)은 기사·글 목록이 아니다
