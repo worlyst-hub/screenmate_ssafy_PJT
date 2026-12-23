@@ -6,6 +6,26 @@ import { linkWidgets } from './widgets.js'
 import { buildWidgetView } from '../view/widgetView.js'
 import { preloadTabs, cacheSelectedTabs } from '../preload.js'
 
+for (const groupCount of [2, 3]) {
+  test(`T-35 ul ${groupCount}개 × li 4개의 모든 기사에 자기 사진을 연결한다`, async t => {
+    const doc = await loadFixture(t, 'easy-widgets-ranked')
+    const articles = Array.from({ length: groupCount * 4 }, (_, i) => ({
+      title: `마을 소식 ${i + 1} ${'자세한 안내 '.repeat(i % 4 + 1)}`.trim(),
+      image: `https://images.example.test/photo-${i + 1}.jpg`,
+      href: `/news/${i + 1}`,
+    }))
+    doc.body.innerHTML = `<main><section><h2>많이 본 기사</h2><div>${Array.from({ length: groupCount }, (_, group) =>
+      `<ul>${articles.slice(group * 4, group * 4 + 4).map(item => `<li>
+        <a href="${item.href}"><img src="${item.image}" alt="${item.title}"></a>
+        <a href="${item.href}">${item.title}</a></li>`).join('')}</ul>`).join('')}</div></section></main>`
+    const { meta } = await collectPage({ doc })
+    const items = meta.widgets.filter(widget => widget.kind === 'list').flatMap(widget => widget.items)
+    assert.deepEqual(items.map(({ title, image }) => ({ title, image })),
+      articles.map(({ title, image }) => ({ title, image })))
+    assert.equal(new Set(items.map(item => item.id)).size, articles.length)
+  })
+}
+
 async function rankedFixture(t) {
   const doc = await loadFixture(t, 'easy-widgets-ranked')
   const tabs = [...doc.querySelectorAll('.news-board [role="tab"]')]
@@ -281,4 +301,14 @@ test('T-29 실시간 순위: 제목 붙은 상자의 숨은 줄까지 1~10위를
   assert.deepEqual(rank.rank.items.map(item => item.trend).slice(0, 4), ['', 'up', 'new', 'down'])
   assert.equal(rank.rank.no, 1)
   assert.ok(!JSON.stringify(rank).includes('학생 총회'), '제목 없는 "많이 본" 번호 목록은 순위로 잡지 않는다')
+})
+
+test('T-35 언론사·댓글 링크가 함께 있는 기사 카드는 묶음으로 보지 않는다', async t => {
+  const doc = await loadFixture(t, 'easy-widgets-ranked')
+  doc.body.innerHTML = `<main><section><h2>오늘의 뉴스</h2><ul>${[1, 2, 3, 4].map(n => `<li>
+    <img src="https://images.example.test/${n}.jpg" alt=""><a href="/news/${n}">${n}번째 기사 제목은 이렇게 길어요</a>
+    <a href="/press/${n}">가나일보</a><a href="/news/${n}/comments">댓글 ${n}</a></li>`).join('')}</ul></section></main>`
+  const { meta } = await collectPage({ doc })
+  const [list] = meta.widgets.filter(widget => widget.kind === 'list')
+  assert.deepEqual(list.items.map(item => item.title), [1, 2, 3, 4].map(n => `${n}번째 기사 제목은 이렇게 길어요`))
 })

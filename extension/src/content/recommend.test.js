@@ -6,6 +6,41 @@ import { actionLogPayload, recommendationPayload, createRecommendationClient,
 import { toServerTopic } from './collect/topic.js'
 import { MESSAGE_TYPES } from '../shared/messages.js'
 
+test('T-35 캐시 기사는 기억한 이름과 소속 탭 주제로 기록하며 기사 주소는 보내지 않는다', t => {
+  const { model, meta, doc, location } = page(t)
+  const id = 'cached:tab-news:0'
+  meta.tabItems = { 'tab-news': [{ id, title: '' }] }
+  meta.actionMemory = { [id]: { label: '마을의 새로운 소식', href: 'https://article.test/private?secret=1' } }
+  meta.widgets = [{ topic: 'news', tabIds: ['tab-news'] }]
+  meta.sections = [{ topic: 'sports', actionIds: ['tab-news'], tabIds: ['tab-news'] }]
+  const command = { action: 'OPEN', target: id }
+  const payload = () => actionLogPayload(command, model, meta, doc, location, true)
+  assert.deepEqual(payload(), { url: 'https://example.test/service', action_label: '마을의 새로운 소식',
+    topic: 'news', was_recommended: true })
+  meta.widgets = []
+  assert.equal(payload().topic, 'sports')
+  meta.sections = []
+  assert.equal(payload().topic, '')
+  meta.actionMemory[id].label = '문의 reader@example.test'
+  assert.doesNotMatch(payload().action_label, /reader@example/)
+  meta.actionMemory[id].label = '가'.repeat(120)
+  assert.equal(payload().action_label.length, 100)
+  for (const label of ['', '비밀번호:비밀값', '카드번호:1111222233334444']) {
+    meta.actionMemory[id].label = label
+    assert.equal(payload(), null)
+  }
+  meta.actionMemory[id].label = '정상 기사'
+  assert.equal(actionLogPayload({ action: 'READ', target: id }, model, meta, doc, location), null)
+  delete meta.actionMemory[id]
+  assert.equal(payload(), null)
+  meta.actionMemory[id] = { label: '목록에 없는 기억' }
+  meta.tabItems = {}
+  assert.equal(payload(), null)
+  meta.tabItems = { 'tab-news': [{ id: 'unknown' }] }
+  meta.actionMemory.unknown = { label: '캐시가 아닌 ID' }
+  assert.equal(actionLogPayload({ action: 'OPEN', target: 'unknown' }, model, meta, doc, location), null)
+})
+
 function page(t) {
   const dom = new JSDOM('<button data-sm-id="a1">조회</button><a data-sm-id="n1">연예</a>'
     + '<input data-sm-id="a2" value="서버로 보내면 안 됨"><textarea data-sm-id="a3">비밀 내용</textarea>'
@@ -235,4 +270,23 @@ test('T-29 날씨·증시·실시간 순위와 정보 구역 링크는 추천 �
     sections: [{ actionIds: ['dow', 'kospi'] }, { role: 'info', actionIds: ['info-link'] }, { actionIds: ['map'] }],
   }
   assert.deepEqual(recommendationPayload(model, doc, location, meta).actions.map(action => action.id), ['map'])
+})
+
+test('T-35 탭이 여러 개면 누른 탭 이름으로 주제를 정하고 순위 숫자 없는 제목을 기록한다', t => {
+  const { model, meta, doc, location } = page(t)
+  const tabs = { 'tab-n': ['뉴스 선택됨', 'news'], 'tab-s': ['스포츠', 'sports'], 'tab-e': ['연예', 'entertainment'],
+    'tab-f': ['경제', 'finance'], 'tab-m': ['많이 본', ''] }
+  model.actions = Object.entries(tabs).map(([id, [label]]) => ({ id, label }))
+  meta.widgets = [{ topic: 'sports', tabIds: Object.keys(tabs) }]
+  meta.sections = [{ topic: 'sports', actionIds: Object.keys(tabs) }]
+  meta.tabItems = {}
+  meta.actionMemory = {}
+  for (const [tabId, [, topic]] of Object.entries(tabs)) {
+    const id = `cached:${tabId}:0`
+    meta.tabItems[tabId] = [{ id, title: '마을 소식' }]
+    meta.actionMemory[id] = { label: '4 마을 소식', href: '' }
+    const payload = actionLogPayload({ action: 'OPEN', target: id }, model, meta, doc, location)
+    assert.equal(payload.action_label, '마을 소식')
+    assert.equal(payload.topic, topic, tabId)
+  }
 })

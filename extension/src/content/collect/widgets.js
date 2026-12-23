@@ -62,6 +62,17 @@ export function collectWidgets({ doc, groups, sections, info, options, tag, sens
     }
     return previous
   }
+  // 제목 링크(8자 이상)가 모두 같은 모양의 형제 칸에 나뉘어 있고 주소가 다르면 기사 묶음이다.
+  // 한 기사 안의 사진·제목 링크(같은 주소)나 언론사·댓글 링크(짧은 이름)는 묶음으로 보지 않는다.
+  const isBundle = (child, links) => {
+    const titles = links.filter(link => read(link).length >= 8)
+    if (new Set(titles.map(link => link.href || link)).size < 2) return false
+    let box = titles[0].parentElement
+    while (box !== child && !titles.every(link => box.contains(link))) box = box.parentElement
+    const cells = [...box.children].filter(cell => titles.some(link => cell !== link && cell.contains(link)))
+    return cells.length >= 2 && titles.every(link => cells.some(cell => cell.contains(link)))
+      && new Set(cells.map(cell => cell.tagName)).size === 1
+  }
   const byBox = new Map()
   const itemLinks = new Map()
   for (let index = 0; index < groups.length; index += 1) {
@@ -80,6 +91,8 @@ export function collectWidgets({ doc, groups, sections, info, options, tag, sens
           .filter(el => safe(el) && !el.matches(':disabled, [disabled], [aria-disabled="true"]')
             && !el.closest('[aria-disabled="true"]') && getLabel(el, options))
         if (!links.length) continue
+        // 기사 여러 개를 담은 묶음은 건너뛰고 안쪽 카드를 따로 읽는다.
+        if (isBundle(child, links)) continue
         const shape = `${child.tagName}.${[...child.classList].sort().join('.')}|${[...child.children].map(el => el.tagName).join(',')}`
         if (!shapes.has(shape)) shapes.set(shape, [])
         shapes.get(shape).push({ child, links })

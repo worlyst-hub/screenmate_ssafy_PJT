@@ -3,7 +3,8 @@ import { shallowRef } from 'vue'
 import { MESSAGE_TYPES, sendMessage } from '../shared/messages.js'
 import { isSensitiveInput } from './executor.js'
 import { maskText } from './collect/mask.js'
-import { toServerTopic } from './collect/topic.js'
+import { toServerTopic, topicFromLabel } from './collect/topic.js'
+import { stripSelectionState } from './collect/label.js'
 
 // content와 두 첫 화면이 공유한다. PageModel·Command의 공동 형식에는 필드를 추가하지 않는다.
 export const recommendationItems = shallowRef([])
@@ -55,14 +56,27 @@ export function actionLogPayload(command, model, meta, doc, location, wasRecomme
   if (command?.action !== 'OPEN' || !model) return null
   const action = model.actions?.find(item => item.id === command.target)
     ?? model.nav?.find(item => item.id === command.target)
-  if (!safeAction(action, model, doc)) return null
-  const label = safeLabel(action.label)
+  // 캐시 기사는 현재 DOM에 없을 수 있다. 탭 목록과 이름 기억이 모두 있는 것만 기록한다.
+  const tabId = !action && typeof command.target === 'string' && command.target.startsWith('cached:')
+    ? Object.entries(meta?.tabItems ?? {}).find(([, items]) => items.some(item => item.id === command.target))?.[0]
+    : null
+  const memory = tabId && Object.hasOwn(meta?.actionMemory ?? {}, command.target)
+    ? meta.actionMemory[command.target] : null
+  // 화면용 제목은 순위 숫자를 뗀 이름이라 기록에도 먼저 쓴다.
+  const title = memory && meta.tabItems[tabId].find(item => item.id === command.target).title
+  if (!memory && !safeAction(action, model, doc)) return null
+  const label = safeLabel(memory ? title || memory.label : action.label)
   if (!label) return null
-  const widget = meta?.widgets?.find(item => item.items?.some(entry => entry.id === action.id)
-    || item.tabIds?.includes(action.id) || [item.pager?.prevId, item.pager?.nextId, item.rank?.nextId].includes(action.id))
-  const section = meta?.sections?.find(item => item.actionIds?.includes(action.id))
-  return { url: location.origin + location.pathname, action_label: label,
-    topic: toServerTopic(widget?.topic) || toServerTopic(section?.topic), was_recommended: wasRecommended }
+  const id = tabId || action.id
+  const widget = meta?.widgets?.find(item => item.items?.some(entry => entry.id === id)
+    || item.tabIds?.includes(id) || [item.pager?.prevId, item.pager?.nextId, item.rank?.nextId].includes(id))
+  const section = meta?.sections?.find(item => item.actionIds?.includes(id) || (tabId && item.tabIds?.includes(tabId)))
+  // 뉴스·스포츠처럼 탭이 여러 개인 목록은 목록 전체 주제가 아니라 누른 탭의 이름으로 주제를 정한다.
+  const manyTabs = widget?.tabIds?.length >= 2 && widget.tabIds.includes(id)
+  const tabLabel = manyTabs && [...(model.actions ?? []), ...(model.nav ?? [])].find(item => item.id === id)?.label
+  const topic = manyTabs ? topicFromLabel(stripSelectionState(tabLabel || ''))
+    : toServerTopic(widget?.topic) || toServerTopic(section?.topic)
+  return { url: location.origin + location.pathname, action_label: label, topic, was_recommended: wasRecommended }
 }
 
 export function recommendationPayload(model, doc, location, meta) {

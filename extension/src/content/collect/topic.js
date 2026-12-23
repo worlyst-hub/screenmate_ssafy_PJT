@@ -21,6 +21,13 @@ export function toServerTopic(key) {
   return serverTopics.has(topic) ? topic : ''
 }
 
+// "뉴스"·"경제" 같은 탭 이름을 서버 주제로 바꾼다. "많이 본"처럼 주제가 아닌 이름은 빈 값이다.
+export function topicFromLabel(label = '') {
+  const name = label.trim()
+  if (/^(?:경제|증권|금융)$/.test(name)) return 'finance'
+  return toServerTopic(Object.keys(topicNames).find(key => topicNames[key] === name && toServerTopic(key)))
+}
+
 // 사전 단어와 같거나, 4자 이상 사전 단어로 시작하는 주소 단어를 사전 단어로 바꾼다
 function topicKey(word) {
   return Object.keys(topicNames).find(key => word === key || (key.length >= 4 && word.startsWith(key))) ?? null
