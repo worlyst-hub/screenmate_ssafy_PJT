@@ -15,6 +15,11 @@ const deferred = () => {
 const svgImage = svg => 'data:image/svg+xml;base64,' + Buffer.from(svg).toString('base64')
 const session = id => ({ id, code: '123456', qr_image: svgImage('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 30"><rect width="30" height="30" fill="white"/><path d="M1 1h5v5H1z"/></svg>') })
 
+test('T-36 메뉴 CSS는 사이트 기본 글자 크기에 의존하는 rem 단위를 쓰지 않는다', async () => {
+  const css = await readFile(new URL('./drawer.css', import.meta.url), 'utf8')
+  assert.doesNotMatch(css, /(?:\d|\.)rem\b/i)
+})
+
 test('T-23 메뉴의 실제 렌더링과 비동기 흐름', async t => {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] })
   const timers = t.mock.timers
@@ -250,6 +255,97 @@ test('T-23 메뉴의 실제 렌더링과 비동기 흐름', async t => {
     await click('3 휴대폰 연결 끊기')
     assert.ok(calls.some(({ payload }) => payload.action === 'close' && payload.id === 9))
     app.unmount(); app = null
+  })
+
+  await t.test('연결 즉시 QR만 닫고 초점을 돌리며 안내는 4초 후 사라져도 폴링과 명령은 유지한다', async () => {
+    executed.length = 0
+    let items = []
+    await mount(({ payload }) => {
+      if (payload.action === 'create') return { data: session(36) }
+      if (payload.action === 'poll') return { data: { status: 'connected', items } }
+      return { ok: true }
+    })
+    await click('3 휴대폰 연결 QR 열기')
+    assert.match(button('3-2 휴대폰 연결 닫기').textContent, /닫기/)
+    assert.doesNotMatch(button('3-2 휴대폰 연결 닫기').textContent, /연결 끊고/)
+    timers.tick(1000)
+    await flush()
+    assert.equal(root.querySelector('[role="dialog"]'), null)
+    assert.equal(root.querySelector('#sm-drawer'), null)
+    assert.equal(shadow.activeElement, button('ScreenMate 메뉴 열기'))
+    assert.equal(root.querySelector('.sm-phone-notice[role="status"]').textContent, '휴대폰이 연결됐어요. 휴대폰에 말해 보세요')
+    assert.ok(!calls.some(({ payload }) => payload.action === 'close'))
+    timers.tick(3999)
+    await flush()
+    assert.ok(root.querySelector('.sm-phone-notice'))
+    assert.ok(calls.filter(({ payload }) => payload.action === 'poll').length >= 2)
+    timers.tick(1)
+    await flush()
+    assert.equal(root.querySelector('.sm-phone-notice'), null)
+    items = [{ id: 1, text: '8번 클릭' }]
+    timers.tick(1000)
+    await flush()
+    assert.deepEqual(executed, [{ action: 'OPEN', target: '8' }])
+    timers.tick(1000)
+    await flush()
+    assert.deepEqual(executed, [{ action: 'OPEN', target: '8' }])
+    assert.equal(calls.filter(({ payload }) => payload.action === 'poll').at(-1).payload.after, 1)
+    assert.equal(root.querySelector('.sm-phone-notice'), null)
+    assert.ok(!calls.some(({ payload }) => payload.action === 'close'))
+    await click('ScreenMate 메뉴 열기')
+    assert.equal(button('3 휴대폰 연결 끊기').textContent, '3휴대폰 연결 끊기')
+    await click('3 휴대폰 연결 끊기')
+    assert.deepEqual(calls.at(-1).payload, { action: 'close', id: 36 })
+    const count = calls.length
+    timers.tick(5000)
+    await flush()
+    assert.equal(calls.length, count)
+  })
+
+  await t.test('연결과 함께 온 명령은 한 번만 실행하고 종료·재연결·제거 시 안내 타이머를 정리한다', async () => {
+    for (const ending of ['disconnect', 'expired', 'unmount']) {
+      executed.length = 0
+      let expired = false
+      await mount(({ payload }) => {
+        if (payload.action === 'create') return { data: session(37) }
+        if (payload.action === 'poll') return expired ? { status: 410 } : { data: { status: 'connected', items: [{ id: 2, text: '9번 클릭' }] } }
+        return { ok: true }
+      })
+      await click('3 휴대폰 연결 QR 열기')
+      timers.tick(1000)
+      await flush()
+      assert.equal(root.querySelector('[role="dialog"]'), null)
+      assert.deepEqual(executed, [{ action: 'OPEN', target: '9' }])
+      assert.ok(root.querySelector('.sm-phone-notice'))
+      assert.ok(!calls.some(({ payload }) => payload.action === 'close'))
+      if (ending === 'disconnect') {
+        await click('ScreenMate 메뉴 열기')
+        await click('3 휴대폰 연결 끊기')
+        assert.equal(root.querySelector('.sm-phone-notice'), null)
+        await click('3 휴대폰 연결 QR 열기')
+        timers.tick(1000)
+        await flush()
+        assert.ok(root.querySelector('.sm-phone-notice'))
+        timers.tick(3000)
+        await flush()
+        assert.ok(root.querySelector('.sm-phone-notice'))
+        timers.tick(1000)
+        await flush()
+        assert.equal(root.querySelector('.sm-phone-notice'), null)
+        app.unmount(); app = null
+      } else if (ending === 'expired') {
+        expired = true
+        timers.tick(1000)
+        await flush()
+      } else {
+        app.unmount(); app = null
+      }
+      assert.equal(root.querySelector('.sm-phone-notice'), null)
+      const count = calls.length
+      timers.tick(5000)
+      await flush()
+      assert.equal(calls.length, count)
+    }
   })
 
   await t.test('인증 실패는 로그인 버튼을 제공하고 종료 상태는 폴링을 중단한다', async t => {

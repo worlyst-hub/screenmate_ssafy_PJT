@@ -270,6 +270,10 @@ watch(opened, value => {
 })
 
 const PHONE_SCAN_HINT = '휴대폰 기본 카메라로 QR을 비춰 주세요'
+const PHONE_CONNECTED_HINT = '휴대폰이 연결됐어요. 휴대폰에 말해 보세요'
+const phoneNotice = ref(false)
+let phoneNoticeTimer
+let phoneConnected = false
 const phoneOpened = ref(false)
 const phoneDialog = ref(null)
 const phoneCloseButton = ref(null)
@@ -285,9 +289,17 @@ function deletePhoneSession(id) {
   if (id) void sendMessage(MESSAGE_TYPES.PHONE_PAIR, { action: 'close', id }).catch(() => {})
 }
 
+function clearPhoneNotice() {
+  clearTimeout(phoneNoticeTimer)
+  phoneNoticeTimer = undefined
+  phoneNotice.value = false
+}
+
 function closePhonePairing(restoreFocus = true) {
   ++phoneRevision
   clearTimeout(phoneTimer)
+  clearPhoneNotice()
+  phoneConnected = false
   const id = phoneSession.value?.id
   phoneSession.value = null
   phoneOpened.value = false
@@ -332,6 +344,8 @@ async function pollPhone(id, after, current) {
       phoneNeedsLogin.value = result?.status === 401
       if (phoneNeedsLogin.value) phoneStatus.value = 'ScreenMate 웹에서 먼저 로그인해 주세요'
       if ([401, 404, 410].includes(result?.status)) {
+        clearPhoneNotice()
+        phoneConnected = false
         phoneSession.value = null
         qrContainer.value?.replaceChildren()
         phoneFailed.value = !phoneNeedsLogin.value
@@ -342,8 +356,19 @@ async function pollPhone(id, after, current) {
       }
     } else {
       phoneStatus.value = result.data.status === 'connected'
-        ? '휴대폰이 연결됐어요. 휴대폰에 말해 보세요'
+        ? PHONE_CONNECTED_HINT
         : PHONE_SCAN_HINT
+      if (result.data.status === 'connected' && !phoneConnected) {
+        phoneConnected = true
+        phoneOpened.value = false
+        opened.value = false
+        clearPhoneNotice()
+        phoneNotice.value = true
+        phoneNoticeTimer = setTimeout(clearPhoneNotice, 4000)
+        void nextTick(() => {
+          if (current === phoneRevision && !disposed) handle.value?.focus({ preventScroll: true })
+        })
+      }
       // 네트워크 재시도 중 같은 응답이 다시 와도 클릭을 반복하지 않는다.
       const last = result.data.items?.at(-1)
       if (Number.isSafeInteger(last?.id) && last.id > after) {
@@ -522,7 +547,7 @@ onUnmounted(() => document.removeEventListener('DOMContentLoaded', readIntro))
 </script>
 
 <template>
-  <button ref="handle" type="button" class="sm-handle" :class="{ 'is-dragging': dragging }"
+  <button ref="handle" type="button" class="sm-handle" :class="{ 'is-dragging': dragging, 'sm-contrast': preferences?.high_contrast }"
     :style="handleStyle" :inert="phoneOpened" :aria-expanded="opened" aria-controls="sm-drawer"
     :aria-label="opened ? 'ScreenMate 메뉴 닫기' : 'ScreenMate 메뉴 열기'"
     @pointerdown.stop="startPointer" @pointermove.stop="movePointer" @pointerup.stop="endPointer"
@@ -576,7 +601,8 @@ onUnmounted(() => document.removeEventListener('DOMContentLoaded', readIntro))
       </div>
     </div>
   </section>
-  <div v-if="phoneOpened" ref="phoneDialog" class="sm-phone-backdrop" role="dialog" aria-modal="true" aria-label="휴대폰 연결 QR 코드">
+  <p v-if="phoneNotice" class="sm-phone-notice" :class="{ 'sm-contrast': preferences?.high_contrast }" role="status">{{ PHONE_CONNECTED_HINT }}</p>
+  <div v-if="phoneOpened" ref="phoneDialog" class="sm-phone-backdrop" :class="{ 'sm-contrast': preferences?.high_contrast }" role="dialog" aria-modal="true" aria-label="휴대폰 연결 QR 코드">
     <div class="sm-phone-card">
       <div v-show="phoneSession && !phoneFailed && !phoneNeedsLogin" ref="qrContainer" class="sm-qr"></div>
       <div class="sm-phone-content">
@@ -595,7 +621,7 @@ onUnmounted(() => document.removeEventListener('DOMContentLoaded', readIntro))
         <button ref="phoneCloseButton" type="button" aria-label="3-2 휴대폰 연결 닫기" @click="closePhonePairing()">
           <span aria-hidden="true">3-2</span>
           <svg class="sm-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
-          연결 끊고 닫기
+          닫기
         </button>
       </div>
     </div>
