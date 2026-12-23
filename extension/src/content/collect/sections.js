@@ -2,12 +2,13 @@ import { maskText } from './mask.js'
 import { normalizeText, readVisibleText } from './label.js'
 import { isSlideBox, isSlideName } from './carousel.js'
 import { splitTopics } from './topic.js'
+import { actionSelector } from './classify.js'
 
 const groupSelector = 'section, article, aside, ul, ol, [role="region"], [role="tablist"]'
 const boxSelector = `${groupSelector}, div, main, form, fieldset`
 
-export function ownHeading(box, options) {
-  return Array.from(box.querySelectorAll('h2, h3, h4')).find(heading => {
+function ownHeadings(box, options) {
+  return Array.from(box.querySelectorAll('h2, h3, h4')).filter(heading => {
     if (!options.isVisible(heading) || isSlideName(readVisibleText(heading, options))) return false
     // 자식 구역의 제목을 바깥 상자의 제목으로 가져오지 않는다.
     for (let parent = heading.parentElement; parent !== box; parent = parent.parentElement) {
@@ -19,28 +20,57 @@ export function ownHeading(box, options) {
   })
 }
 
+export function ownHeading(box, options) {
+  return ownHeadings(box, options)[0]
+}
+
 export function groupActions(candidates, options) {
   const descriptions = new WeakMap()
-  const describe = box => {
+  const describe = (box, el) => {
     if (!descriptions.has(box)) {
-      const heading = box.tagName === 'BODY' ? null : ownHeading(box, options)
-      const title = [heading ? readVisibleText(heading, options) : '',
-        box.getAttribute('aria-label'), box.getAttribute('title')]
+      const headings = box.tagName === 'BODY' ? [] : ownHeadings(box, options)
+      // 제목이 하나뿐인 큰 목록은 정상 구역이다. 여러 구역을 감싼 큰 일반 틀만 경계로 삼는다.
+      const boundary = box.tagName === 'BODY' || (!box.matches(groupSelector)
+        && box.querySelectorAll(actionSelector).length > 40
+        && Array.from(box.querySelectorAll('h2, h3, h4')).filter(heading =>
+          options.isVisible(heading) && readVisibleText(heading, options)).length !== 1)
+      const title = [box.getAttribute('aria-label'), box.getAttribute('title')]
         .map(normalizeText).find(name => name && !isSlideName(name)) ?? ''
-      descriptions.set(box, { title: maskText(title).slice(0, 80) })
+      descriptions.set(box, { headings, title, boundary })
     }
-    return descriptions.get(box)
+    const { headings, title, boundary } = descriptions.get(box)
+    const heading = headings.find(heading => heading.contains(el)
+      || Boolean(heading.compareDocumentPosition(el) & 4))
+    return { boundary, title: boundary ? '' : maskText(heading
+      ? readVisibleText(heading, options) : title).slice(0, 80) }
+  }
+  const ancestorTitle = (box, el) => {
+    for (let parent = box.parentElement; parent; parent = parent.parentElement) {
+      const description = describe(parent, el)
+      if (description.boundary) break
+      if (!isSlideBox(parent, options) && parent.matches(boxSelector) && description.title) return description.title
+    }
+    return ''
   }
   const groups = new Map()
   for (const candidate of candidates) {
     let box = candidate.el.parentElement
+    let title = ''
     while (box.parentElement && box.tagName !== 'BODY') {
+      const description = describe(box, candidate.el)
+      if (description.boundary) break
       if (!isSlideBox(box, options) && box.matches(boxSelector)
-        && (box.matches(groupSelector) || describe(box).title)) break
+        && (box.matches(groupSelector) || description.title)) {
+        title = description.title || ancestorTitle(box, candidate.el)
+        break
+      }
       box = box.parentElement
     }
-    if (!groups.has(box)) groups.set(box, { box, ...describe(box), candidates: [] })
-    groups.get(box).candidates.push(candidate)
+    // 같은 상자라도 제목 앞 링크와 제목 뒤 링크의 이름을 섞지 않는다.
+    if (!groups.has(box)) groups.set(box, new Map())
+    const titles = groups.get(box)
+    if (!titles.has(title)) titles.set(title, { box, title, candidates: [] })
+    titles.get(title).candidates.push(candidate)
   }
   const describeGroup = group => {
     const longLinks = group.candidates.filter(candidate => candidate.kind === 'link'
@@ -57,13 +87,15 @@ export function groupActions(candidates, options) {
     }
   }
   const merged = []
-  const split = Array.from(groups.values(), describeGroup).flatMap(group => splitTopics(group, (el, boundary) => {
-    for (let box = el.parentElement; box && box !== boundary; box = box.parentElement) {
-      const heading = ownHeading(box, options)
-      if (heading) return maskText(readVisibleText(heading, options)).slice(0, 80)
-    }
-    return ''
-  }))
+  const split = Array.from(groups.values()).flatMap(titles => Array.from(titles.values(), describeGroup))
+    .flatMap(group => splitTopics(group, (el, boundary) => {
+      for (let box = el.parentElement; box && box !== boundary; box = box.parentElement) {
+        const description = describe(box, el)
+        if (description.boundary) break
+        if (!isSlideBox(box, options) && description.title) return description.title
+      }
+      return ''
+    }))
   for (const group of split) {
     if (options.roleForGroup) group.role = options.roleForGroup(group)
     const previous = merged.at(-1)

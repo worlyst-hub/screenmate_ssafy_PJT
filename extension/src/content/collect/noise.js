@@ -31,6 +31,9 @@ function isSmallBox(el) {
 }
 
 export function isAdvertisement(el) {
+  // 사용자 정의 태그는 조각이 정확히 광고 낱말일 때만 제외한다(address·add 등은 보존).
+  if (el.localName.includes('-')
+    && el.localName.split('-').some(part => /^(?:ad|ads|advert|advertisement)$/i.test(part))) return true
   const name = adName(el)
   if (/(?:^|[\s_-])(?:cookie|consent|gdpr)/i.test(name) || isAdMarker(el)) return false
   if (/(?:^|[\s_-])(?:ads?(?:[\s_-]|$)|advert|banner|sponsor)|광고/i.test(name)) return true

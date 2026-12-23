@@ -17,6 +17,7 @@ import { isCarouselControl } from './carousel.js'
 import { groupSections, sectionActionLimit } from '../view/easyView.js'
 
 const cleanText = text => maskText(normalizeText(text)).slice(0, 1000)
+const ACTION_LIMIT = 99
 const navigationSelector = 'header, footer, nav, [role="banner"], [role="contentinfo"], [role="navigation"]'
 
 function isNavigation(el, label) {
@@ -36,6 +37,7 @@ function isCloseAction(el, label) {
 
 function isScreenControl(el, label, options) {
   return ['aria-expanded', 'aria-haspopup', 'aria-pressed'].some(name => el.hasAttribute(name))
+    || /^(?:위로\s*이동|맨\s*위로(?:\s*이동)?|top)$/i.test(label)
     || /(?:펼치기|펼침|접기|접힘|열기|더보기\s*닫기|설정|편집|새로고침|재생|일시\s*정지|정지|(?:이전|다음)(?:\s*(?:페이지|목록|슬라이드))?|도움말(?:\s*보기)?)$/.test(label)
     || /(?:글자\s*크기|화면\s*크기|다크\s*모드|언어\s*선택)$/.test(label)
     || /layer|toggle|setting|fold/i.test(`${el.id} ${el.getAttribute('class') ?? ''}`)
@@ -240,7 +242,27 @@ function regionLabel(el, options) {
   return ''
 }
 
-// keep(candidate)가 참인 버튼(바로가기·계정)은 이름을 짧게 그대로 두고, 겹치면 다른 쪽에 구역 이름을 붙인다.
+function cellLabel(el, options) {
+  // 가장 가까운 칸부터 찾되 다른 링크나 구역을 만나면 이웃 글자를 빌리지 않는다.
+  for (let box = el.parentElement; box; box = box.parentElement) {
+    if (box.matches('ul, ol, section, aside, main, body, nav, form, [role="region"], [role="tablist"]')) break
+    if (box.querySelectorAll('a[href], [role="link"]').length !== 1) break
+    if (!box.matches('li, div, article, td, dd, [role="listitem"], [role="cell"]')) continue
+    const rest = node => {
+      if (node === el) return ''
+      if (node.nodeType === 3) return node.nodeValue
+      if (node.nodeType !== 1 || !options.isVisible(node) || isNoise(node)
+        || node.matches('input, textarea, select')) return ''
+      if (!node.contains(el)) return readVisibleText(node, options)
+      return Array.from(node.childNodes, rest).join(' ')
+    }
+    const text = maskText(normalizeText(rest(box)))
+    if (text) return text
+  }
+  return ''
+}
+
+// keep(candidate)가 참인 버튼(바로가기·계정·검색)은 이름을 그대로 두고, 겹치면 다른 쪽을 보완한다.
 function distinguishLabels(candidates, options, keep = () => false) {
   const count = labels => {
     const counts = new Map()
@@ -250,8 +272,13 @@ function distinguishLabels(candidates, options, keep = () => false) {
   const withContext = (label, context) => context
     ? `${context.slice(0, 37)} · ${label.slice(0, 40)}` : label
   const originalCounts = count(candidates.map(candidate => candidate.label))
-  const labels = candidates.map(candidate => originalCounts.get(candidate.label) > 1 && !keep(candidate)
-    ? withContext(candidate.label, regionLabel(candidate.el, options)) : candidate.label)
+  const labels = candidates.map(candidate => {
+    if (originalCounts.get(candidate.label) <= 1 || keep(candidate)) return candidate.label
+    const cell = candidate.kind === 'link' && Array.from(candidate.label).length <= 6
+      ? cellLabel(candidate.el, options) : ''
+    return cell ? `${candidate.label} · ${cell}`.slice(0, 80)
+      : withContext(candidate.label, regionLabel(candidate.el, options))
+  })
 
   // 영역 이름까지 같으면 순번을 붙인다. 원래 이름에 순번이 있어도 충돌하지 않는다.
   const reserved = new Set(labels)
@@ -438,11 +465,10 @@ export async function collectPage({
     .slice(0, 10).map(candidate => candidate.el))
   const priority = candidate => {
     if (candidate.dialog) return 0
-    // 아이콘 줄(바로 가기)은 머리말에 있어도 본문 버튼 50개 제한에 밀리지 않게 한다.
-    // 계정 버튼(이름이 로그인·회원가입으로 끝남)도 본문 50개 제한에 밀리지 않게 한다.
+    // 머리말의 바로가기와 계정 버튼도 본문 버튼 한도에 밀리지 않게 한다.
     if (required.has(candidate.el) || shortcuts.has(candidate.el)
       || isAccountLabel(candidate.label)) return 1
-    // 날씨·증시처럼 숫자로 된 정보 링크는 화면 오른쪽 아래에 있어도 50개 안에 들게 한다.
+    // 날씨·증시처럼 숫자로 된 정보 링크는 화면 오른쪽 아래에 있어도 한도 안에 들게 한다.
     if (infoLinks.has(candidate.el)) return 1
     return main?.contains(candidate.el) ? 2 : 3
   }
@@ -460,11 +486,11 @@ export async function collectPage({
     }))
   const groupByElement = new Map(allGroups.flatMap(group => group.candidates.map(item => [item.el, group])))
   const selected = new Set(prioritized.filter(candidate => priority(candidate) <= 1)
-    .slice(0, 50).map(candidate => candidate.el))
+    .slice(0, ACTION_LIMIT).map(candidate => candidate.el))
   const counts = new Map()
   // 큰 목록이 뒤쪽 구역을 밀어내지 않도록 첫 몫을 나누고, 남은 자리는 원래 우선순위대로 채운다.
   for (const candidate of prioritized) {
-    if (selected.size >= 50) break
+    if (selected.size >= ACTION_LIMIT) break
     if (selected.has(candidate.el)) continue
     const group = groupByElement.get(candidate.el)
     const limit = ['feed', 'guide', 'directory'].includes(group?.role) ? 4 : 8
@@ -474,7 +500,7 @@ export async function collectPage({
     counts.set(group, count + 1)
   }
   for (const candidate of prioritized) {
-    if (selected.size >= 50) break
+    if (selected.size >= ACTION_LIMIT) break
     selected.add(candidate.el)
   }
   const selectedCandidates = eligible.filter(candidate => selected.has(candidate.el))

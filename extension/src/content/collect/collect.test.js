@@ -115,12 +115,14 @@ for (const name of ['portal', 'public', 'news', 'form']) {
   })
 }
 
-test('포털의 60개 링크는 본문 우선 50개로 제한하고 문서 순서대로 번호를 매긴다', async t => {
+test('포털의 120개 링크는 본문 우선 99개로 제한하고 문서 순서대로 번호를 매긴다', async t => {
   const doc = await fixture(t, 'portal')
-  assert.equal(doc.querySelectorAll('main li a').length, 60)
+  doc.querySelector('main ul').insertAdjacentHTML('beforeend', Array.from({ length: 60 }, (_, i) =>
+    `<li><a href="/service/${i + 61}">마을 서비스 ${i + 61}</a></li>`).join(''))
+  assert.equal(doc.querySelectorAll('main li a').length, 120)
   const model = await collect(doc)
-  assert.equal(model.actions.length, 50)
-  assert.deepEqual(model.actions.map(action => action.no), Array.from({ length: 50 }, (_, i) => i + 1))
+  assert.equal(model.actions.length, 99)
+  assert.deepEqual(model.actions.map(action => action.no), Array.from({ length: 99 }, (_, i) => i + 1))
   assert.ok(model.actions.every(action => doc.querySelector(`main [data-sm-id="${action.id}"]`)))
   assert.deepEqual(model.nav.map(item => item.label), ['편지함', '날씨', '아래 안내'])
   assert.ok(model.nav.every(item => item.id.startsWith('n')))
@@ -388,17 +390,17 @@ test('1차 2: 본문 제한을 채운 뒤 등장하는 대화상자의 글과 �
   const doc = await fixture(t, 'dialogs')
   doc.getElementById('many-items').insertAdjacentHTML('beforeend', [
     ...Array.from({ length: 210 }, (_, index) => `<p>본문 안내 ${index}</p>`),
-    ...Array.from({ length: 60 }, (_, index) => `<button>본문 버튼 ${index}</button>`),
+    ...Array.from({ length: 120 }, (_, index) => `<button>본문 버튼 ${index}</button>`),
   ].join(''))
   const model = await collect(doc)
   const firstIds = ['dialog-close', 'dialog-link', 'alert-close', 'modal-close', 'fixed-close']
     .map(id => doc.getElementById(id).dataset.smId)
   assert.deepEqual(model.actions.slice(0, 5).map(action => action.id), firstIds)
   assert.deepEqual(model.actions.slice(5).map(action => action.label),
-    Array.from({ length: 45 }, (_, index) => `본문 버튼 ${index}`))
-  assert.equal(model.actions.length, 50)
+    Array.from({ length: 94 }, (_, index) => `본문 버튼 ${index}`))
+  assert.equal(model.actions.length, 99)
   assert.deepEqual(model.actions.map(action => action.no),
-    Array.from({ length: 50 }, (_, index) => index + 1))
+    Array.from({ length: 99 }, (_, index) => index + 1))
   assert.equal(model.blocks.length, 200)
   assert.deepEqual(model.blocks.slice(0, 5).map(block => block.text), [
     '시스템 정기점검 안내',
@@ -478,18 +480,18 @@ test('1차 5: 폼 밖·무명·3단계 검색 버튼을 연결하고 숨김·비
   assert.deepEqual(await collect(doc), model)
 })
 
-test('1차 5: 이름을 보완한 검색 버튼도 50개 제한 안에 확보한다', async t => {
+test('1차 5: 이름을 보완한 검색 버튼도 99개 제한 안에 확보한다', async t => {
   const doc = await fixture(t, 'search-buttons')
   doc.querySelector('main').insertAdjacentHTML('afterbegin',
-    Array.from({ length: 60 }, (_, index) => `<button>일반 버튼 ${index}</button>`).join(''))
+    Array.from({ length: 120 }, (_, index) => `<button>일반 버튼 ${index}</button>`).join(''))
   const model = await collect(doc)
-  assert.equal(model.actions.length, 50)
+  assert.equal(model.actions.length, 99)
   for (const id of ['outside', 'empty-submit', 'third-parent', 'associated']) {
     const input = model.inputs.find(item => item.id === doc.getElementById(id).dataset.smId)
     assert.ok(model.actions.some(action => action.id === input.submit_id))
   }
   assert.deepEqual(model.actions.map(action => action.no),
-    Array.from({ length: 50 }, (_, index) => index + 1))
+    Array.from({ length: 99 }, (_, index) => index + 1))
 })
 
 test('1차 6: 상단과 조작 요소의 저채도 색을 건너뛰고 유채색 또는 기본색을 고른다', async t => {
