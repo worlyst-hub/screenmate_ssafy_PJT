@@ -32,10 +32,10 @@ const roleIn = (doc, meta, selector, role) => {
 
 test('T-25: 머리말 가상 아이콘 10개, 뒤쪽 구역과 개수 제한 전 역할을 보존한다', async t => {
   const doc = await fixture(t, 'portal-header-shortcuts')
-  doc.querySelector('#headlines ul').insertAdjacentHTML('beforeend', Array.from({ length: 70 }, (_, i) =>
+  doc.querySelector('#headlines ul').insertAdjacentHTML('beforeend', Array.from({ length: 180 }, (_, i) =>
     `<li><a href="/stories/extra-${i}">우리 마을의 추가 소식 ${i}번을 자세히 전합니다</a></li>`).join(''))
   const { model, meta } = await collectPage({ doc })
-  assert.equal(model.actions.length, 99)
+  assert.equal(model.actions.length, 200)
   assert.deepEqual(validatePageModel(model), { ok: true, errors: [] })
   assert.deepEqual(meta.shortcuts.map(id => model.actions.find(item => item.id === id).label),
     Array.from({ length: 10 }, (_, i) => `기능${i + 1}`))
@@ -66,10 +66,10 @@ test('T-25: 머리말 가상 아이콘 10개, 뒤쪽 구역과 개수 제한 전
 
 test('T-25: 중복 이름에는 실제 구역 제목을 붙이고 늦게 나온 바로가기는 앞에 둔다', async t => {
   const doc = await fixture(t, 'portal-duplicates')
-  doc.querySelector('#today').insertAdjacentHTML('beforebegin', `<section><h2>추가 소식</h2><ul>${Array.from({ length: 70 }, (_, i) =>
+  doc.querySelector('#today').insertAdjacentHTML('beforebegin', `<section><h2>추가 소식</h2><ul>${Array.from({ length: 180 }, (_, i) =>
     `<li><a href="/stories/extra-${i}">오늘 전하는 마을의 추가 소식 ${i}번입니다</a></li>`).join('')}</ul></section>`)
   const { model, meta } = await collectPage({ doc })
-  assert.equal(model.actions.length, 99)
+  assert.equal(model.actions.length, 200)
   assert.equal(meta.shortcuts.length, 7)
   assert.deepEqual(model.actions.slice(1, 8).map(item => item.id), meta.shortcuts)
   for (const name of ['스포츠', '카페']) {
@@ -91,10 +91,10 @@ test('T-25: 중복 이름에는 실제 구역 제목을 붙이고 늦게 나온 
 
 test('T-25: 긴 상황 링크 뒤의 서비스·공지와 이름 있는 계정을 남긴다', async t => {
   const doc = await fixture(t, 'public-guide')
-  doc.querySelector('#guide ul').insertAdjacentHTML('beforeend', Array.from({ length: 70 }, (_, i) =>
+  doc.querySelector('#guide ul').insertAdjacentHTML('beforeend', Array.from({ length: 180 }, (_, i) =>
     `<li><a href="/guides/extra-${i}">추가 가족 서류 ${i}번을 준비할 때</a></li>`).join(''))
   const { model, meta } = await collectPage({ doc })
-  assert.equal(model.actions.length, 99)
+  assert.equal(model.actions.length, 200)
   assert.equal(actionIn(doc, model, '#onestop a').length, 6)
   assert.equal(actionIn(doc, model, '#notices a').length, 5)
   roleIn(doc, meta, '#guide a', 'guide')
@@ -104,7 +104,7 @@ test('T-25: 긴 상황 링크 뒤의 서비스·공지와 이름 있는 계정�
   const tab = model.actions.find(item => item.id === meta.selectedTabs[0])
   assert.equal(tab.label, '가족교육')
   assert.ok(!model.nav.some(item => /로그인|회원가입/.test(item.label)))
-  assert.deepEqual(model.actions.map(item => item.no), Array.from({ length: 99 }, (_, i) => i + 1))
+  assert.deepEqual(model.actions.map(item => item.no), Array.from({ length: 200 }, (_, i) => i + 1))
 })
 
 test('T-25: 가상 요소의 생성 여부·주소·크기와 기사 혼합 줄을 검사한다', async t => {
@@ -168,21 +168,21 @@ test('T-25: 상태 꼬리만 제거하고 애매한 구역과 항목 밖 상품 
   assert.equal(sectionRole({ box, candidates }, { isVisible: () => true }), 'other')
 })
 
-test('T-25: 구역별 첫 몫 뒤에는 원래 순서로 채우고 우선 항목도 99개를 넘지 않는다', async t => {
+test('T-25: 구역별 첫 몫 뒤에는 원래 순서로 채우고 우선 항목도 200개를 넘지 않는다', async t => {
   const doc = await fixture(t, 'public-guide')
   const buttons = (count, prefix) => Array.from({ length: count }, (_, i) => `<button>${prefix}${i + 1}</button>`).join('')
-  doc.body.innerHTML = `<main><section id="large"><h2>큰 구역</h2>${buttons(120, '기능')}</section>
+  doc.body.innerHTML = `<main><section id="large"><h2>큰 구역</h2>${buttons(240, '기능')}</section>
     <section id="small"><h2>작은 구역</h2>${buttons(3, '도움')}</section></main>`
   let data = await collectPage({ doc })
-  assert.equal(data.model.actions.length, 99)
+  assert.equal(data.model.actions.length, 200)
   assert.equal(actionIn(doc, data.model, '#small button').length, 3)
   assert.deepEqual(actionIn(doc, data.model, '#large button').map(item => item.label),
-    Array.from({ length: 96 }, (_, i) => `기능${i + 1}`))
-  doc.body.insertAdjacentHTML('beforeend', `<dialog open>${buttons(110, '확인')}</dialog>`)
+    Array.from({ length: 197 }, (_, i) => `기능${i + 1}`))
+  doc.body.insertAdjacentHTML('beforeend', `<dialog open>${buttons(220, '확인')}</dialog>`)
   data = await collectPage({ doc })
-  assert.equal(data.model.actions.length, 99)
-  assert.equal(data.meta.dialog.actionIds.length, 99)
-  assert.deepEqual(data.model.actions.map(item => item.label), Array.from({ length: 99 }, (_, i) => `확인${i + 1}`))
+  assert.equal(data.model.actions.length, 200)
+  assert.equal(data.meta.dialog.actionIds.length, 200)
+  assert.deepEqual(data.model.actions.map(item => item.label), Array.from({ length: 200 }, (_, i) => `확인${i + 1}`))
 })
 
 test('T-25: 정상 순위 위젯과 그 구역은 정보 역할로 남는다', async t => {

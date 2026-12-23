@@ -2,6 +2,7 @@ import { getLabel, readVisibleText } from './label.js'
 import { maskText } from './mask.js'
 import { isSlideBox } from './carousel.js'
 import { sectionRole, temperaturePattern } from './roles.js'
+import { headingText as sectionHeadingText } from './sections.js'
 
 const prevName = /^(?:이전|prev(?:ious)?|◀)(?:\s*(?:페이지|목록|슬라이드|page|slide|보기))*$/i
 const nextName = /^(?:다음|next|▶)(?:\s*(?:페이지|목록|슬라이드|page|slide|보기))*$/i
@@ -37,7 +38,7 @@ export function collectWidgets({ doc, groups, sections, info, options, tag, sens
   const widgets = []
   const seen = new Set()
   // 화면에는 숨겨 두고 읽기 프로그램용으로만 둔 제목(screen_out 등)도 구역 이름으로 쓴다
-  const headingText = el => read(el) || maskText((el.textContent || '').replace(/\s+/g, ' ').trim()).slice(0, 30)
+  const headingText = el => sectionHeadingText(el, options)
   // 옆 상자(스코어보드처럼 사진·링크가 있는 다른 구역)의 제목은 이 목록의 제목으로 보지 않는다
   const ownHeading = (box, el) => {
     if (el.closest('a[href], [role="link"]')) return false
@@ -47,11 +48,12 @@ export function collectWidgets({ doc, groups, sections, info, options, tag, sens
       && !branch.querySelector('img, a[href], [role="link"], button, [role="tablist"]'))
   }
   const headingOf = (box, inner) => [...box.querySelectorAll('h1, h2, h3, h4, [role="heading"]')]
+    .sort((a, b) => Number(options.isVisible(b)) - Number(options.isVisible(a)))
     .find(el => !el.closest('dialog, [role="dialog"], [aria-modal="true"]') && !inner.contains(el) && ownHeading(box, el) && headingText(el))
   // 목록을 감싼 상자 중 제목이 있는 가장 가까운 상자를 위젯 범위로 본다 (큰 section 하나에 여러 구역이 든 사이트 대비)
   // 다른 구역의 제목·탭 줄까지 품은 큰 상자로 올라가면 멈추고 바로 아래 상자를 쓴다
   const tooBig = box => box.querySelectorAll('[role="tablist"]').length > 1
-    || [...box.querySelectorAll('h1, h2, h3, h4, [role="heading"]')].filter(el => read(el)).length > 2
+    || [...box.querySelectorAll('h1, h2, h3, h4, [role="heading"]')].filter(headingText).length > 2
   const widgetBox = parent => {
     let box = parent
     let previous = parent

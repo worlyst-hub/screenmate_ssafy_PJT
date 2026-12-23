@@ -3,13 +3,29 @@ import { normalizeText, readVisibleText } from './label.js'
 import { isSlideBox, isSlideName } from './carousel.js'
 import { splitTopics } from './topic.js'
 import { actionSelector } from './classify.js'
+import { isNoise } from './noise.js'
 
 const groupSelector = 'section, article, aside, ul, ol, [role="region"], [role="tablist"]'
 const boxSelector = `${groupSelector}, div, main, form, fieldset`
 
+// 배치로만 감춘 읽기용 제목은 인정하되 명시적 숨김·광고·닫힌 대화는 제외한다.
+export function headingText(heading, options) {
+  if (!heading) return ''
+  const win = heading.ownerDocument.defaultView
+  for (let el = heading; el; el = el.parentElement) {
+    const style = win.getComputedStyle(el)
+    if (el.hidden || el.getAttribute('aria-hidden') === 'true' || isNoise(el)
+      || el.matches('dialog:not([open])') || style.display === 'none'
+      || ['hidden', 'collapse'].includes(style.visibility) || style.opacity === '0') return ''
+  }
+  const text = options.isVisible(heading) ? readVisibleText(heading, options) : heading.textContent
+  return maskText(normalizeText(text)).slice(0, 80)
+}
+
 function ownHeadings(box, options) {
   return Array.from(box.querySelectorAll('h2, h3, h4')).filter(heading => {
-    if (!options.isVisible(heading) || isSlideName(readVisibleText(heading, options))) return false
+    const text = headingText(heading, options)
+    if (!text || isSlideName(text)) return false
     // 자식 구역의 제목을 바깥 상자의 제목으로 가져오지 않는다.
     for (let parent = heading.parentElement; parent !== box; parent = parent.parentElement) {
       if (isSlideBox(parent, options)) return false
@@ -17,11 +33,18 @@ function ownHeadings(box, options) {
         || parent.hasAttribute('aria-label') || parent.hasAttribute('title')) return false
     }
     return true
-  })
+  }).sort((a, b) => Number(options.isVisible(b)) - Number(options.isVisible(a)))
 }
 
-export function ownHeading(box, options) {
-  return ownHeadings(box, options)[0]
+export function ownHeading(box, options, target) {
+  return ownHeadings(box, options).find(heading => !target || heading.contains(target)
+    || Boolean(heading.compareDocumentPosition(target) & 4))
+}
+
+// 제목이 하나뿐인 큰 목록은 정상 구역이다. 여러 구역을 감싼 큰 일반 틀만 경계로 삼는다.
+export function wrapsManySections(box, options) {
+  return box.querySelectorAll(actionSelector).length > 40
+    && Array.from(box.querySelectorAll('h2, h3, h4')).filter(heading => headingText(heading, options)).length !== 1
 }
 
 export function groupActions(candidates, options) {
@@ -29,11 +52,7 @@ export function groupActions(candidates, options) {
   const describe = (box, el) => {
     if (!descriptions.has(box)) {
       const headings = box.tagName === 'BODY' ? [] : ownHeadings(box, options)
-      // 제목이 하나뿐인 큰 목록은 정상 구역이다. 여러 구역을 감싼 큰 일반 틀만 경계로 삼는다.
-      const boundary = box.tagName === 'BODY' || (!box.matches(groupSelector)
-        && box.querySelectorAll(actionSelector).length > 40
-        && Array.from(box.querySelectorAll('h2, h3, h4')).filter(heading =>
-          options.isVisible(heading) && readVisibleText(heading, options)).length !== 1)
+      const boundary = box.tagName === 'BODY' || (!box.matches(groupSelector) && wrapsManySections(box, options))
       const title = [box.getAttribute('aria-label'), box.getAttribute('title')]
         .map(normalizeText).find(name => name && !isSlideName(name)) ?? ''
       descriptions.set(box, { headings, title, boundary })
@@ -42,7 +61,7 @@ export function groupActions(candidates, options) {
     const heading = headings.find(heading => heading.contains(el)
       || Boolean(heading.compareDocumentPosition(el) & 4))
     return { boundary, title: boundary ? '' : maskText(heading
-      ? readVisibleText(heading, options) : title).slice(0, 80) }
+      ? headingText(heading, options) : title).slice(0, 80) }
   }
   const ancestorTitle = (box, el) => {
     for (let parent = box.parentElement; parent; parent = parent.parentElement) {

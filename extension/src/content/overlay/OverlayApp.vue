@@ -6,7 +6,7 @@ import TopBar from './TopBar.vue'
 import HomeScreen from './HomeScreen.vue'
 import DetailScreen from './DetailScreen.vue'
 import WidgetScreen from './WidgetScreen.vue'
-import { buildWidgetView } from '../view/widgetView.js'
+import { buildWidgetView, widgetCardKey } from '../view/widgetView.js'
 import ConfirmCard from './ConfirmCard.vue'
 import { highContrastTheme } from './styles.js'
 import { recommendationItems } from '../recommend.js'
@@ -247,9 +247,11 @@ function changeScale(direction) {
 function selectCachedTab(id) {
   if (!Object.hasOwn(meta.value?.tabItems ?? {}, id)) return false
   const widget = widgetView.value?.main.find(item => item.tabIds.includes(id))
+    ?? meta.value.widgets?.find(item => item.kind === 'list' && item.tabIds?.includes(id))
   if (!widget) return false
-  selectedTabs.value[widget.key] = id
-  screen.value = 'home'
+  const main = widgetView.value?.main.includes(widget)
+  selectedTabs.value[main ? widget.key : widgetCardKey(widget)] = id
+  if (main) screen.value = 'home'
   return true
 }
 const openAction = id => {

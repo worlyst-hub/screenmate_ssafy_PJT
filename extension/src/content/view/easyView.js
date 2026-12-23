@@ -73,7 +73,9 @@ export function groupSections(sections) {
 function buildBaseView(model, meta, { expanded = {} } = {}) {
   const dialogBlockIds = new Set(meta.dialog.blockIds)
   const dialogActionIds = new Set(meta.dialog.actionIds)
-  const bodyBlocks = model.blocks.filter(block => !dialogBlockIds.has(block.id))
+  const pageBlockIds = meta.pageBlockIds && new Set(meta.pageBlockIds)
+  const bodyBlocks = model.blocks.filter(block => !dialogBlockIds.has(block.id)
+    && (!pageBlockIds || pageBlockIds.has(block.id)))
   const dialogBlocks = model.blocks.filter(block => dialogBlockIds.has(block.id)).map(buildBlock)
   const dialogHeading = dialogBlocks.find(block => block.type === 'heading')
   const dialogActions = model.actions.filter(action => dialogActionIds.has(action.id)).map(buildAction)
@@ -178,6 +180,12 @@ export function duplicateSearchIds(model, meta, search) {
   return ids
 }
 
+// 같은 이름을 구별하려고 붙인 구역 이름은 그 구역 카드 안에서는 겹치므로 뗀다("뉴스 · 정치" → "정치").
+export const withoutTitle = (label, title) => {
+  const prefix = `${(title ?? '').slice(0, 37)} · `
+  return title && label?.startsWith(prefix) && label.length > prefix.length ? label.slice(prefix.length) : label
+}
+
 export function buildEasyView(model, meta, { screen = 'home', expanded = {} } = {}) {
   const base = buildBaseView(model, meta, { expanded })
   const all = [...model.actions, ...model.nav.map(item => ({ ...item, kind: 'link' }))]
@@ -212,8 +220,30 @@ export function buildEasyView(model, meta, { screen = 'home', expanded = {} } = 
     addGroup(title, { key: actions[0].id, sourceKey: section.actionIds[0], kind: section.kind,
       actions: actions.filter(action => !tabs.includes(action)), tabs })
   }
+  for (const menu of meta.menus ?? []) {
+    const actions = menu.items.map(item => ({ ...item, kind: 'link' }))
+    if (!actions.length) continue
+    const category = addGroup(menu.title, { key: `menu:${menu.title}`, kind: 'buttons', actions, tabs: [] })
+    category.menu = true
+  }
+  // 같은 메뉴가 본문 바로가기와 겹쳐도 이름·주소가 같은 항목은 한 번만 보여 준다.
+  for (const category of categories) {
+    const ids = new Set()
+    const links = new Set()
+    const unique = action => {
+      const href = action.href || meta.actionMemory?.[action.id]?.href
+      const label = (action.label ?? '').replace(/\s*\(\d+번째\)$/, '')
+      const key = href && `${label}\n${href}`
+      if (ids.has(action.id) || key && links.has(key)) return false
+      ids.add(action.id)
+      if (key) links.add(key)
+      return true
+    }
+    category.tabs = category.tabs.filter(unique)
+    category.groups = category.groups.map(group => ({ ...group, actions: group.actions.filter(unique) }))
+  }
   // 버튼이 1개뿐인 구역(예: 'OO부 뉴스 더보기')이 여럿이면 카드가 너무 많아지므로 한 카드로 모은다.
-  const single = category => !category.tabs.length && !category.info.length
+  const single = category => !category.menu && !category.tabs.length && !category.info.length
     && category.groups.reduce((sum, group) => sum + group.actions.length, 0) === 1
   const singles = categories.filter(single)
   if (singles.length >= 2) {
@@ -246,9 +276,14 @@ export function buildEasyView(model, meta, { screen = 'home', expanded = {} } = 
     blocks: meaningful ? filled : [] })
   const inputs = base.inputs.filter(input => input.id !== base.search?.id)
   if (inputs.length) categories.push({ key: '입력칸', title: '입력칸', groups: [], tabs: [], info: [], inputs })
-  const nav = model.nav.filter(item => !excluded.has(item.id)).map(item => byId.get(item.id))
+  // 펼쳐 둔 메뉴의 항목은 그 메뉴 카드에 이미 있다.
+  const menuIds = new Set((meta.menus ?? []).flatMap(menu => menu.items.map(item => item.id)))
+  const nav = model.nav.filter(item => !excluded.has(item.id) && !menuIds.has(item.id)).map(item => byId.get(item.id))
   if (nav.length) addGroup('사이트 메뉴', { key: nav[0].id, actions: nav, tabs: [], kind: 'buttons' })
   for (const category of categories) {
+    const short = action => ({ ...action, label: withoutTitle(action.label, category.title) })
+    category.tabs = category.tabs.map(short)
+    category.groups = category.groups.map(group => ({ ...group, actions: group.actions.map(short) }))
     const items = [...category.tabs, ...category.groups.flatMap(group => group.actions), ...(category.blocks ?? []), ...(category.inputs ?? [])]
     category.count = items.length
     // 미리보기는 실제 글자만 쓴다 (블록 종류 이름 'list' 같은 내부 값은 보이지 않게).

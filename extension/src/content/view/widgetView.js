@@ -1,4 +1,4 @@
-import { buildEasyView, duplicateSearchIds } from './easyView.js'
+import { buildEasyView, duplicateSearchIds, withoutTitle } from './easyView.js'
 import { topicNames, toServerTopic } from '../collect/topic.js'
 
 // 수집된 상태 문구만 그림으로 바꾼다. 지역명이나 새 날씨 정보는 만들지 않는다.
@@ -37,6 +37,10 @@ export function isDefaultRecommendation(item) {
 }
 // 같은 이름 링크를 구별하려고 수집기가 붙인 꼬리(" (2번째)")는 화면에 보이지 않는다.
 const plainLabel = label => (label ?? '').replace(/\s*\(\d+번째\)$/, '')
+
+// 기사 DOM이 바뀌어도 탭 묶음이 같으면 열어 둔 더 보기 카드를 유지한다.
+export const widgetCardKey = widget => widget.tabIds?.length
+  ? `widget:tabs:${[...widget.tabIds].sort().join('|')}` : `widget:${widget.key}`
 
 // 포털 첫 화면: 검색 → 자주 쓰는 서비스 4개 → 주요 목록 8개 → (오른쪽 정보 카드) → 더 보기.
 // 번호는 위에서 아래 순서로 이어 붙인다.
@@ -97,7 +101,7 @@ export function buildWidgetView(model, meta, { interests = null, expanded = {}, 
     }
   }
   const mainTabs = (picked.tabIds ?? []).filter(id => actions.has(id)).map(id => {
-    const tab = { ...actions.get(id), label: plainLabel(actions.get(id).label) }
+    const tab = { ...actions.get(id), label: plainLabel(withoutTitle(actions.get(id).label, picked.title)) }
     return { ...tab, interested: isInterested(tab) }
   })
     .sort((a, b) => Number(b.interested) - Number(a.interested))
@@ -179,8 +183,13 @@ export function buildWidgetView(model, meta, { interests = null, expanded = {}, 
     || sideIds.has(widget.key) || sideIds.has(widget.sectionKey)
   for (const widget of allLists.filter(item => item.key !== mainWidget.key && !isInfoList(item) && !sameSide(item))) {
     const title = listTitle(widget) || roleNames[widget.role] || '목록'
-    extraCategories.push({ ...card(`widget:${widget.key}`, title,
-      [group('items', widget.items.map(asAction), ['headline', 'product', 'feed'].includes(widget.role) ? 'articles' : 'buttons')]),
+    const key = widgetCardKey(widget)
+    const tabIds = (widget.tabIds ?? []).filter(id => actions.has(id))
+    const active = selectedTabs[key] ?? tabIds.find(id => actions.get(id).selected)
+    const items = meta.tabItems?.[active] ?? widget.items
+    extraCategories.push({ ...card(key, title,
+      [group('items', items.map(asAction), ['headline', 'product', 'feed'].includes(widget.role) ? 'articles' : 'buttons')]),
+      tabs: tabIds.map(id => ({ ...actions.get(id), label: plainLabel(actions.get(id).label), selected: id === active })),
       topic: widget.topic })
   }
   const accounts = [...accountIds].filter(id => !sideAccounts.some(item => item.id === id)).map(id => actions.get(id))
@@ -188,7 +197,14 @@ export function buildWidgetView(model, meta, { interests = null, expanded = {}, 
   for (const widget of (meta.widgets ?? []).filter(item => item.kind === 'info' && !sameSide(item))) {
     extraCategories.push(card(`widget:${widget.key}`, widget.title || '정보', [], [{ title: widget.title, lines: [widget.text] }]))
   }
-  const used = new Set([...shortcutIds, ...tiles.map(item => item.id), ...accountIds,
+  // 같은 순위가 페이지에 두 번(접은 줄·펼친 상자) 있으면 주소가 달라 번호와 글자로 비교한다.
+  const rankLines = side.filter(widget => widget.kind === 'rank').flatMap(widget => widget.lines)
+  const shown = kind => side.some(widget => widget.kind === kind)
+  const used = new Set([...shortcutIds,
+    // 오른쪽 칸에 이미 나온 순위 줄과 날씨·증시 값은 더 보기에서 되풀이하지 않는다.
+    ...[...actions.values()].filter(action => rankLines.some(line => line.id === action.id
+      || action.label.startsWith(`${line.no} ${line.text}`))).map(action => action.id),
+    ...(shown('weather') || shown('stock') ? infoIds : []), ...tiles.map(item => item.id), ...accountIds,
     ...allLists.flatMap(widget => [...widget.items.map(item => item.id), ...(widget.tabIds ?? [])]),
     // 오른쪽 정보 카드(날씨·증시·순위)가 나온 구역은 "더 보기"에 같은 카드를 또 만들지 않는다.
     ...(meta.sections ?? []).filter(section => side.some(widget => section.actionIds.includes(widget.key)
@@ -202,6 +218,7 @@ export function buildWidgetView(model, meta, { interests = null, expanded = {}, 
   for (const item of [...extraCategories, ...rest]) {
     const old = merged.get(item.title)
     if (old) {
+      old.menu ||= item.menu
       old.groups.push(...item.groups)
       old.tabs.push(...item.tabs)
       old.info.push(...item.info)
@@ -214,7 +231,7 @@ export function buildWidgetView(model, meta, { interests = null, expanded = {}, 
   const links = new Set()
   const identity = item => {
     const href = item.href || meta.actionMemory?.[item.id]?.href
-    return href ? `${href}\n${(item.label ?? item.title ?? '').trim()}` : null
+    return href ? `${href}\n${plainLabel(item.label ?? item.title ?? '').trim()}` : null
   }
   const remember = item => {
     ids.add(item.id)
@@ -243,14 +260,22 @@ export function buildWidgetView(model, meta, { interests = null, expanded = {}, 
         remember(tab)
         return true
       }) }))
+    const short = action => ({ ...action, label: withoutTitle(action.label, item.title.replace(/ 더 보기$/, '')) })
+    tabs.forEach((tab, index) => { tabs[index] = short(tab) })
+    for (const each of groups) {
+      each.actions = each.actions.map(short)
+      each.tabs = each.tabs.map(short)
+    }
     const entries = groups.flatMap(each => [...each.actions, ...each.tabs])
     const count = tabs.length + entries.length + item.blocks.length + item.inputs.length
-    if (count < 3 && !item.info.length && !['내 계정', '다른 서비스'].includes(item.title)) continue
+    if (count < 3 && !item.menu && !item.info.length && !['내 계정', '다른 서비스'].includes(item.title)) continue
     if (!count && !item.info.length) continue
     cards.push({ ...item, tabs, groups, count: count || item.info.length,
       preview: entries.slice(0, 3).map(action => action.label).join(' · ') || item.preview })
   }
-  cards.sort((a, b) => Number(isInterested({ topic: b.topic, label: b.title.replace(/ 더 보기$/, '') })
+  const unnamed = card => ['바로 가기', '기사', '분류'].includes(card.title)
+  cards.sort((a, b) => Number(unnamed(a)) - Number(unnamed(b))
+    || Number(isInterested({ topic: b.topic, label: b.title.replace(/ 더 보기$/, '') })
     || b.key === mainKey && mainTabs.some(tab => tab.interested))
     - Number(isInterested({ topic: a.topic, label: a.title.replace(/ 더 보기$/, '') })
     || a.key === mainKey && mainTabs.some(tab => tab.interested)) || b.count - a.count)

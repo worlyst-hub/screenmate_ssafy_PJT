@@ -4,13 +4,13 @@ import { isVisible } from './collect/visible.js'
 import { getLabel, readVisibleText } from './collect/label.js'
 import { maskText } from './collect/mask.js'
 import { needsConfirm } from './confirm.js'
-import { ownHeading } from './collect/sections.js'
+import { ownHeading, headingText } from './collect/sections.js'
 
 // 화면용 기억과 재탐색에서 같은 구역 제목 판정을 쓴다. 입력값은 읽지 않는다.
 export function actionSection(el) {
   for (let box = el?.parentElement; box && !box.matches('body, html'); box = box.parentElement) {
-    const heading = ownHeading(box, { isVisible })
-    const title = heading ? readVisibleText(heading) : box.getAttribute('aria-label') || box.getAttribute('title')
+    const heading = ownHeading(box, { isVisible }, el)
+    const title = heading ? headingText(heading, { isVisible }) : box.getAttribute('aria-label') || box.getAttribute('title')
     if (title) return maskText(title).replace(/\s+/g, ' ').trim().slice(0, 80)
   }
   return ''
@@ -32,7 +32,8 @@ export function resolveActionTarget(id, doc, memory) {
   const ownHref = /^https?:/i.test(memory.href ?? '') && !memory.href.endsWith('#')
   const sameHref = ownHref && candidates.find(el => el.matches('a[href]') && el.href === memory.href)
   if (sameHref) return { el: sameHref, memory }
-  const sameLabel = candidates.filter(el => maskText(getLabel(el)) === memory.label
+  // 숨은 메뉴는 이름만 같은 다른 목적지로 바꾸지 않고 기억한 주소를 연다.
+  const sameLabel = candidates.filter(el => !memory.hrefOnly && maskText(getLabel(el)) === memory.label
     && (!memory.section || actionSection(el) === memory.section))
   if (sameLabel.length === 1) return { el: sameLabel[0], memory }
   try {

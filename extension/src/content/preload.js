@@ -70,6 +70,11 @@ export function withActionMemory(page, doc = document) {
     actionMemory[item.id] = { label: el ? getLabel(el) : item.label || item.title || '',
       href: el?.matches('a[href]') ? el.href : '', section: actionSection(el) }
   }
+  for (const menu of page.meta.menus ?? []) {
+    for (const item of menu.items) {
+      actionMemory[item.id] = { label: item.label, href: item.href, section: menu.title, hrefOnly: true }
+    }
+  }
   // 숨은 실시간 순위 줄은 data-sm-id가 없어 rank:N 으로 기억한다(주소로 다시 찾기).
   for (const widget of (page.meta.widgets ?? []).filter(item => item.kind === 'rank')) {
     for (const item of widget.rank?.items ?? []) {

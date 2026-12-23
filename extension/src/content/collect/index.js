@@ -11,13 +11,14 @@ import { getLabel, normalizeText, readVisibleText, stripSelectionState } from '.
 import { actionSelector, classify } from './classify.js'
 import { tagElement } from './tag.js'
 import { maskText } from './mask.js'
-import { groupActions, ownHeading } from './sections.js'
+import { groupActions, ownHeading, headingText, wrapsManySections } from './sections.js'
+import { collectMenus } from './menus.js'
 import { isAccountLabel, sectionRole } from './roles.js'
 import { isCarouselControl } from './carousel.js'
 import { groupSections, sectionActionLimit } from '../view/easyView.js'
 
 const cleanText = text => maskText(normalizeText(text)).slice(0, 1000)
-const ACTION_LIMIT = 99
+const ACTION_LIMIT = 200
 const navigationSelector = 'header, footer, nav, [role="banner"], [role="contentinfo"], [role="navigation"]'
 
 function isNavigation(el, label) {
@@ -230,12 +231,10 @@ function regionLabel(el, options) {
   for (let parent = el.parentElement; parent && parent.tagName !== 'BODY'; parent = parent.parentElement) {
     // 버튼이 수십 개 든 큰 틀까지 올라가면 다른 구역 제목을 빌려 오게 된다(예: "공지사항 · 로그인").
     if (parent.querySelectorAll(actionSelector).length > 40) break
-    let heading = ownHeading(parent, options)
-    // 버튼보다 뒤에 나오는 제목은 그 버튼의 구역 이름이 아니다.
-    if (heading && !(heading.compareDocumentPosition(el) & 4)) heading = null
+    const heading = ownHeading(parent, options, el)
     const label = normalizeText(parent.getAttribute('aria-label'))
       || normalizeText(parent.getAttribute('title'))
-      || (heading ? readVisibleText(heading, options) : '')
+      || headingText(heading, options)
     if (label) return maskText(label).slice(0, 80)
     if (parent.matches('section, article, aside, main, [role="region"]')) break
   }
@@ -413,7 +412,7 @@ export async function collectPage({
   const seenLinks = new Map()
   const closedDialogs = new WeakSet()
   const dialogNames = new WeakMap()
-  const blockCounts = { dialog: 0, main: 0 }
+  const blockCounts = { dialog: 0, main: 0, footer: 0 }
   let precedingHeading = ''
   let dialogHeading = ''
   let firstHeading = ''
@@ -473,8 +472,9 @@ export async function collectPage({
         continue
       }
 
-      const blockGroup = dialog ? 'dialog' : 'main'
-      if ((!dialog && !main?.contains(el)) || blockCounts[blockGroup] >= 200
+      const footer = Boolean(el.closest('footer, [role="contentinfo"]'))
+      const blockGroup = dialog ? 'dialog' : footer ? 'footer' : 'main'
+      if ((!dialog && !footer && !main?.contains(el)) || blockCounts[blockGroup] >= 200
         || el.closest(actionSelector)) continue
       let covered = false
       for (let parent = el.parentElement; parent; parent = parent.parentElement) {
@@ -487,7 +487,7 @@ export async function collectPage({
       const block = makeBlock(el, type, options)
       if (block || type === 'list' || type === 'table') blockParents.add(el)
       if (block && blockText(block) !== (blocks.length ? blockText(blocks.at(-1).block) : null)) {
-        blocks.push({ el, block, dialog })
+        blocks.push({ el, block, dialog, footer })
         blockCounts[blockGroup] += 1
       }
     }
@@ -496,6 +496,7 @@ export async function collectPage({
   // 이름 없는 검색 버튼도 연결한 뒤, 대화상자와 검색 버튼을 우선 확보한다.
   const submitButtons = new Map()
   const allCandidates = [...actionCandidates, ...navCandidates]
+  const menuData = collectMenus(allCandidates)
   for (const input of inputCandidates.filter(input => input.kind === 'search' && !input.sensitive)) {
     const inputDialog = dialogElements.get(input.el)
     const submit = findSearchButton(input.el, allCandidates.filter(candidate =>
@@ -507,6 +508,7 @@ export async function collectPage({
   }
   const required = new Set(submitButtons.values())
   const controls = new Set(allCandidates.filter(candidate => !candidate.dialog
+    && !menuData.buttons.has(candidate.el)
     && !required.has(candidate.el) && !isAccountLabel(candidate.label)
     && !/^(?:검색|search)$/i.test(candidate.label)
     && isScreenControl(candidate.el, candidate.label, options)).map(candidate => candidate.el))
@@ -518,14 +520,16 @@ export async function collectPage({
     const icon = actionIcon(candidate.el, options)
     return icon ? [[candidate.el, icon]] : []
   }))
-  const shortcuts = shortcutElements(allCandidates.filter(candidate => !controls.has(candidate.el)), iconElements, options)
+  const shortcuts = shortcutElements(allCandidates.filter(candidate => !controls.has(candidate.el)
+    && !menuData.buttons.has(candidate.el)), iconElements, options)
   // 검색 연결을 먼저 확정한 뒤 메뉴와 넘겨 보기 조작을 분류한다.
   for (const candidate of navCandidates) {
     if (required.has(candidate.el) || shortcuts.has(candidate.el) || isAccountLabel(candidate.label)) actionCandidates.push(candidate)
   }
   // 같은 이름의 계정 버튼(예: 머리말과 본문의 "로그인")은 처음 것 하나만 남긴다.
   const accountNames = new Set()
-  const eligible = actionCandidates.filter(candidate => !controls.has(candidate.el)).filter(candidate => {
+  const eligible = actionCandidates.filter(candidate => !controls.has(candidate.el)
+    && !menuData.buttons.has(candidate.el)).filter(candidate => {
     if (candidate.dialog || !isAccountLabel(candidate.label)) return true
     if (accountNames.has(candidate.label)) return false
     accountNames.add(candidate.label)
@@ -604,9 +608,11 @@ export async function collectPage({
   const actionLabels = chosen.map(candidate => candidate.dialog
     ? candidate.label : labelsByElement.get(candidate.el))
   const chosenNav = navCandidates.filter(candidate => candidate.label && !required.has(candidate.el)
+    && !menuData.buttons.has(candidate.el)
     && !shortcuts.has(candidate.el) && !isAccountLabel(candidate.label) && !controls.has(candidate.el)).slice(0, 30)
   const navLabels = distinguishLabels(chosenNav, options)
-  const chosenBlocks = blocks.sort((a, b) => Number(b.dialog) - Number(a.dialog)).slice(0, 200)
+  const chosenBlocks = blocks.sort((a, b) => Number(b.dialog) - Number(a.dialog)
+    || Number(a.footer) - Number(b.footer)).slice(0, 200)
 
   const oldTags = Array.from(doc.querySelectorAll('[data-sm-id]'))
   const reserved = new Set(oldTags.map(el => el.getAttribute('data-sm-id')))
@@ -655,6 +661,8 @@ export async function collectPage({
   if (!validatePageModel(model).ok) throw new Error('페이지 수집 결과 형식이 올바르지 않습니다')
   const sectionContainer = group => {
     for (let box = group.box; box && box !== doc.body; box = box.parentElement) {
+      // 여러 구역을 감싼 큰 section까지 올라가면 다른 구역의 제목이 카드 이름이 된다.
+      if (box !== group.box && wrapsManySections(box, options)) break
       if (box.matches('section, article, [role="region"]') && box.querySelector('[role="tablist"]')) return box
     }
     return group.box
@@ -677,8 +685,8 @@ export async function collectPage({
       return groups
     }, new Map()).values()],
     displayTitle: group.role !== 'account' && !group.topicSplit && sectionContainer(group) !== group.box
-      ? maskText(sectionContainer(group).getAttribute('aria-label') || (sectionContainer(group).querySelector('h2, h3, h4')
-        ? readVisibleText(sectionContainer(group).querySelector('h2, h3, h4'), options) : '')) : '',
+      ? maskText(sectionContainer(group).getAttribute('aria-label')
+        || headingText(ownHeading(sectionContainer(group), options, group.candidates[0]?.el), options)).slice(0, 80) : '',
     actionIds: group.candidates.map(candidate => candidate.el.getAttribute('data-sm-id')),
   }))
   const sensitiveElements = inputCandidates.filter(item => item.sensitive).map(item => item.el)
@@ -699,6 +707,8 @@ export async function collectPage({
     const section = sections.find(section => section.actionIds.includes(widget.sectionKey))
     if (section && section.role === 'other') section.role = 'info'
   }
+  const menus = menuData.menus.map(menu => ({ title: menu.title,
+    items: menu.items.map(({ el, label, href }) => ({ id: tag(el, 'n'), label, href })) }))
   for (const el of oldTags) {
     if (!used.has(el)) el.removeAttribute('data-sm-id')
   }
@@ -724,6 +734,9 @@ export async function collectPage({
       })),
       info,
       widgets,
+      menus,
+      pageBlockIds: chosenBlocks.flatMap((item, index) => !item.dialog && !item.el.closest(navigationSelector)
+        ? [model.blocks[index].id] : []),
       dialog: {
         blockIds: chosenBlocks.flatMap((item, index) => item.dialog ? [model.blocks[index].id] : []),
         actionIds: chosen.flatMap((item, index) => item.dialog && item !== searchCandidate
