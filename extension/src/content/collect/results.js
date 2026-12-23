@@ -29,10 +29,11 @@ export async function waitForResults(doc, { active = () => true, limit = 2500, q
     // 뒤에 열어 둔 탭에서는 사이트가 나머지 구역을 불러오지 않는다. 탭이 보일 때부터 시간을 센다.
     if (doc.visibilityState === 'hidden') { await sleep(step); continue }
     spent += step
-    const next = doc.querySelectorAll('a[href]').length
+    // 상단 메뉴만 있거나 결과가 아직 없을 때는 제한 시간까지 첫 결과를 기다린다.
+    const next = doc.querySelectorAll('a[href]:not(header *, nav *, footer *, #screenmate-root *)').length
     still = next === count ? still + step : 0
     count = next
-    if (still >= quiet) return
+    if (next > 0 && still >= quiet) return
     await sleep(step)
   }
 }
@@ -62,7 +63,8 @@ export function collectResults({ doc, options, tag, exclude = new Set(), rankTit
     for (let box = link.parentElement; box && box !== doc.body; box = box.parentElement) {
       const inside = headings.filter(heading => box.contains(heading))
       const heading = inside.filter(item => item.compareDocumentPosition(link) & 4).at(-1)
-      if (inside.length > 3) return null
+      // 큰 컨테이너에서는 이웃 구역의 중첩 제목을 가져오지 않는다.
+      if (inside.length > 3 && heading?.parentElement !== box) return null
       if (heading) return { box, heading }
     }
     return null

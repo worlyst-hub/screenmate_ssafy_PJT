@@ -153,3 +153,27 @@ test('T-44 3: 이름 없는 묶음보다 제목 있는 구역을 먼저 보여 �
   const doc = await documentFor(t, `<main><div>${list(i => `<li><a href="/n/${i}">가상 인물의 긴 소개 문장 ${i}번째 줄</a></li>`)}</div><div>${header('뉴스')}${list(news)}</div></main>`)
   assert.equal(view(await collectPage({ doc })).main[0].title, '뉴스')
 })
+
+test('첫 검색 결과가 600ms 뒤에 나타나도 빈 화면을 확정하지 않는다', async t => {
+  const doc = await documentFor(t, '<header><a href="/">홈</a></header><main></main>')
+  let calls = 0
+  await waitForResults(doc, { sleep: async () => {
+    if (++calls === 6) doc.querySelector('main').innerHTML = '<a href="/late">늦게 도착한 결과</a>'
+  } })
+  assert.ok(calls >= 10 && calls <= 17)
+})
+
+test('같은 영역에 검색 구역이 네 개 이상이어도 각 제목을 유지한다', async t => {
+  const titles = ['뉴스', '동영상', '쇼핑', '블로그']
+  const doc = await documentFor(t, '<main>' + titles.map((title, i) =>
+    `<h2>${title}</h2><ul><li><a href="/r/${i}">검색 결과 문서 ${i}</a></li></ul>`).join('') + '</main>')
+  const page = await collectPage({ doc })
+  assert.deepEqual(page.meta.results.groups.map(group => group.title), titles)
+})
+
+test('검색 결과가 끝까지 비어 있으면 제한 시간에 대기를 끝낸다', async t => {
+  const doc = await documentFor(t, '<main></main>')
+  let elapsed = 0
+  await waitForResults(doc, { limit: 1200, sleep: async ms => { elapsed += ms } })
+  assert.equal(elapsed, 1200)
+})
