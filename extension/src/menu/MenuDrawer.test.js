@@ -168,6 +168,28 @@ test('T-23 메뉴의 실제 렌더링과 비동기 흐름', async t => {
     await key('Escape')
   })
 
+  await t.test('시간 초과 후 재시도 중에는 상태만 조회하고 준비된 뒤 한 번만 생성한다', async () => {
+    await mount(() => ({ error: '시간 초과', status: 408 }))
+    await click('3 휴대폰 연결 QR 열기')
+    const pending = deferred()
+    respond = ({payload}) => payload.action === 'health' ? pending.promise : {data:session(12)}
+    await click('QR 다시 만들기')
+    assert.ok(root.textContent.includes('서버 연결을 확인하고 있어요'))
+    pending.resolve({data:{status:'ok'}})
+    await flush()
+    assert.ok(root.querySelector('.sm-qr svg'))
+    assert.deepEqual(calls.map(c => c.payload.action), ['create','health','create'])
+    await key('Escape')
+  })
+
+  await t.test('계속 실패해도 재시도 횟수와 새로고침 안내를 보여 준다', async () => {
+    await mount(() => { throw Error('Extension context invalidated.') })
+    await click('3 휴대폰 연결 QR 열기')
+    await click('QR 다시 만들기')
+    assert.match(root.textContent, /2번째 시도 실패.*새로고침/)
+    await key('Escape')
+  })
+
   await t.test('QR은 실행 요소를 지운 SVG로 삽입하고 Esc로 세션을 종료한다', async t => {
     const data = session(7)
     data.qr_image = svgImage('<svg xmlns="http://www.w3.org/2000/svg" onload="bad()" viewBox="0 0 30 30"><script>bad()</script><foreignObject><div>bad</div></foreignObject><path onclick="bad()" style="fill:url(https://example.test)" d="M1 1h5v5H1z"/><image href="https://example.test"/></svg>')

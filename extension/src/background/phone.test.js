@@ -45,3 +45,14 @@ test('삭제는 본문 없는 204와 연결 실패를 허용하고 웹 열기는
   assert.deepEqual(await handlePhonePair({ action: 'open-web' }, () => assert.fail(), async () => { opened++ }), { ok: true })
   assert.equal(opened, 1)
 })
+
+test('QR 재발급 전 상태 검사와 느린 서버를 구분한다', async () => {
+  const health = await handlePhonePair({action:'health'}, async (path, options) => {
+    assert.equal(path, '/health/')
+    assert.equal(options.method, 'GET')
+    return {ok:true, json:async () => ({status:'ok'})}
+  })
+  assert.equal(health.data.status, 'ok')
+  assert.equal((await handlePhonePair({}, async () => { throw new DOMException('slow','TimeoutError') })).status,408)
+  assert.equal((await handlePhonePair({}, async () => ({ok:true, json:async () => { throw Error() }}))).status,503)
+})
