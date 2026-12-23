@@ -73,15 +73,17 @@ test('T-23 메뉴의 실제 렌더링과 비동기 흐름', async t => {
     await flush()
   }
   const menuSettings = shallowRef()
-  async function mount(handler = () => ({ ok: true })) {
+  let getPageModel
+  async function mount(handler = () => ({ ok: true }), pageReader = () => ({ blocks: [{ text: '화면 글' }] })) {
     app?.unmount()
     calls.length = 0
     respond = handler
+    getPageModel = pageReader
     overlay = false
     app = createApp(MenuDrawer, { ctx: {
       menuSettings, hasBadges: () => true, runCommand: async cmd => { executed.push(cmd); return { ok: true } },
       toggleOverlay: () => { overlay = !overlay }, isOverlayOpen: () => overlay,
-      getPageModel: () => ({ blocks: [{ text: '화면 글' }] }),
+      getPageModel: () => getPageModel(),
     } })
     app.mount(root)
     await flush()
@@ -157,6 +159,74 @@ test('T-23 메뉴의 실제 렌더링과 비동기 흐름', async t => {
     assert.ok(!root.textContent.includes('오래된 답변'))
   })
 
+  await t.test('질문에 현재 페이지를 붙이고 수집 실패나 빈 본문이면 질문만 보낸다', async () => {
+    const page = { title: '현재 기사', blocks: [{ type: 'paragraph', text: '새 소식' }] }
+    await mount(() => ({ data: { answer: '답변' }, ok: true }), () => page)
+    await transcript('이 기사는 무슨 내용이야?')
+    assert.deepEqual(calls.find(({ payload }) => payload.question).payload.page, page)
+    for (const read of [() => { throw Error('수집 실패') }, () => ({ blocks: [] }),
+      () => ({ blocks: [{ type: 'paragraph', text: ' ' }] })]) {
+      getPageModel = read
+      await transcript('다시 질문')
+      assert.deepEqual(calls.filter(({ payload }) => payload.question).at(-1).payload, { question: '다시 질문' })
+    }
+  })
+
+  await t.test('페이지를 읽는 동안 새 질문이 오면 이전 질문을 전송하지 않는다', async () => {
+    const old = deferred()
+    await mount(() => ({ ok: true, data: { answer: '답변' } }), () => old.promise)
+    await transcript('이전 질문')
+    getPageModel = () => ({ title: '새 페이지', blocks: [{ text: '새 본문' }] })
+    await transcript('새 질문')
+    old.resolve({ title: '이전 페이지', blocks: [{ text: '이전 본문' }] })
+    await flush()
+    assert.deepEqual(calls.filter(({ payload }) => payload.question).map(({ payload }) => payload.question), ['새 질문'])
+  })
+
+  await t.test('새 페이지는 QR과 연결 알림 없이 이어받고 이전 명령을 반복하지 않는다', async () => {
+    executed.length = 0
+    await mount(({ payload }) => {
+      if (payload.action === 'resume') return { data: { id: 41, after: 7 } }
+      if (payload.action === 'poll') return { data: { status: 'connected', items: [{ id: 7, text: '3번 클릭' }] } }
+      return { ok: true }
+    })
+    assert.ok(button('3 휴대폰 연결 끊기'))
+    assert.equal(root.querySelector('[role="dialog"]'), null)
+    timers.tick(1000)
+    await flush()
+    assert.equal(calls.find(({ payload }) => payload.action === 'poll').payload.after, 7)
+    assert.equal(root.querySelector('.sm-phone-notice'), null)
+    assert.deepEqual(executed, [])
+    app.unmount(); app = null
+    assert.ok(!calls.some(({ payload }) => payload.action === 'close'))
+  })
+
+  await t.test('이어받기 응답이 늦게 와도 새 QR 연결을 덮어쓰지 않는다', async () => {
+    const old = deferred()
+    await mount(({ payload }) => {
+      if (payload.action === 'resume') return old.promise
+      if (payload.action === 'create') return { data: session(42) }
+      return { data: { status: 'pending', items: [] } }
+    })
+    await click('3 휴대폰 연결 QR 열기')
+    old.resolve({ data: { id: 41, after: 7 } })
+    await flush()
+    timers.tick(1000)
+    await flush()
+    assert.deepEqual(calls.filter(({ payload }) => payload.action === 'poll').map(({ payload }) => payload.id), [42])
+    assert.ok(root.querySelector('[role="dialog"]'))
+    await key('Escape')
+  })
+
+  await t.test('기사 요약 요청은 질문 API 대신 현재 페이지 요약으로 전달한다', async () => {
+    await mount(({ type }) => type === MESSAGE_TYPES.PAGE_PARSED
+      ? { data: { title: '기사', sentences: ['기사 핵심'] } } : { ok: true })
+    await transcript('이 기사 요약해 줘')
+    assert.ok(calls.some(({ type }) => type === MESSAGE_TYPES.PAGE_PARSED))
+    assert.ok(!calls.some(({ payload }) => payload.question))
+    assert.ok(root.textContent.includes('기사 핵심'))
+  })
+
   await t.test('연결 실패 후 다시 시도하면 QR을 표시한다', async () => {
     await mount(() => ({ error: '서버 연결 실패' }))
     await click('3 휴대폰 연결 QR 열기')
@@ -178,7 +248,7 @@ test('T-23 메뉴의 실제 렌더링과 비동기 흐름', async t => {
     pending.resolve({data:{status:'ok'}})
     await flush()
     assert.ok(root.querySelector('.sm-qr svg'))
-    assert.deepEqual(calls.map(c => c.payload.action), ['create','health','create'])
+    assert.deepEqual(calls.filter(c => c.payload.action !== 'resume').map(c => c.payload.action), ['create','health','create'])
     await key('Escape')
   })
 

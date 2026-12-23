@@ -231,7 +231,16 @@ async function respondToSpeech(text, current) {
     return
   }
   searchStatus.value = '답변을 준비하고 있어요.'
-  const result = await sendMessage(MESSAGE_TYPES.SPEECH_TEXT, { question: text })
+  const payload = { question: text }
+  try {
+    const page = await (ctx.getPageModel?.() ?? collectPage())
+    if (page?.blocks?.some(block => (typeof block.text === 'string' && block.text.trim()) ||
+      block.items?.some(item => typeof item === 'string' && item.trim()))) payload.page = page
+  } catch {
+    // 페이지를 읽지 못해도 일반 질문에는 답할 수 있다.
+  }
+  if (current !== requestRevision || disposed) return
+  const result = await sendMessage(MESSAGE_TYPES.SPEECH_TEXT, payload)
   if (current !== requestRevision) return
   if (result?.data?.answer) {
     searchStatus.value = ''
@@ -286,6 +295,22 @@ let phoneRevision = 0
 let qrAttempt = 0
 let checkServer = false
 let phoneTimer
+
+onMounted(async () => {
+  const current = phoneRevision
+  try {
+    const result = await sendMessage(MESSAGE_TYPES.PHONE_PAIR, { action: 'resume' })
+    if (current !== phoneRevision || disposed) return
+    const saved = result?.data
+    if (!Number.isSafeInteger(saved?.id) || saved.id < 1 ||
+        !Number.isSafeInteger(saved.after) || saved.after < 0) return
+    phoneSession.value = { id: saved.id }
+    phoneConnected = true
+    phoneTimer = setTimeout(() => pollPhone(saved.id, saved.after, current), 1000)
+  } catch {
+    // 이어받을 수 없으면 사용자가 새 QR로 연결할 수 있다.
+  }
+})
 
 async function deletePhoneSession(id) {
   if (!id) return
@@ -487,7 +512,12 @@ const removeListener = receiveMessage(({ payload }, _sender, reply) => {
 onUnmounted(() => {
   removeListener()
   clearInterval(overlayTimer)
-  closePhonePairing(false)
+  // 연결된 세션은 페이지 이동 뒤 이어받고, 아직 연결하지 않은 QR만 종료한다.
+  if (phoneConnected) {
+    ++phoneRevision
+    clearTimeout(phoneTimer)
+    clearPhoneNotice()
+  } else closePhonePairing(false)
   resetQuestion()
   ++revision
 })

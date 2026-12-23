@@ -3,7 +3,7 @@ import './recommend.js'
 import { MESSAGE_TYPES, receiveMessage, sendMessage, sendToTab } from '../shared/messages.js'
 import { validatePageModel } from '../shared/schema.js'
 import { assistRequest, postAssist } from './api.js'
-import { handlePhonePair } from './phone.js'
+import { createPhonePairHandler } from './phone.js'
 
 const offscreenPath = 'src/offscreen/index.html'
 const microphonePath = 'src/offscreen/microphone.html'
@@ -105,7 +105,11 @@ async function voiceSearch(payload, sender) {
     return response.ok ? { data: { query: result.query } } : { error: result.detail ?? '검색할 내용을 다시 말해 주세요.' }
   }
   if (typeof payload?.question === 'string') {
-    const response = await postAssist('/answers/', { text: payload.question }, 18000)
+    const body = { text: payload.question }
+    if (payload.page && Array.isArray(payload.page.blocks) && payload.page.blocks.length) {
+      body.page = { title: payload.page.title, blocks: payload.page.blocks }
+    }
+    const response = await postAssist('/answers/', body, 18000)
     const result = await response.json()
     return response.ok ? { data: result } : { error: result.detail ?? 'AI 답변을 받지 못했어요.' }
   }
@@ -147,14 +151,15 @@ receiveMessage(({ type, payload }, sender, reply) => {
   return true
 }, [MESSAGE_TYPES.PAGE_PARSED, MESSAGE_TYPES.SPEAK, MESSAGE_TYPES.SPEECH_TEXT])
 
-receiveMessage(({ payload }, _sender, reply) => {
-  handlePhonePair(payload, assistRequest, async () => {
-    const web = new URL(import.meta.env.VITE_SCREENMATE_WEB_ORIGIN || 'http://localhost:5173')
-    if (web.protocol !== 'https:' && !(web.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(web.hostname))) {
-      throw new Error('Invalid ScreenMate origin')
-    }
-    await chrome.tabs.create({ url: new URL('/remote', web).href })
-  }).then(reply)
+const phonePair = createPhonePairHandler(chrome.storage.session, assistRequest, async () => {
+  const web = new URL(import.meta.env.VITE_SCREENMATE_WEB_ORIGIN || 'http://localhost:5173')
+  if (web.protocol !== 'https:' && !(web.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(web.hostname))) {
+    throw new Error('Invalid ScreenMate origin')
+  }
+  await chrome.tabs.create({ url: new URL('/remote', web).href })
+})
+receiveMessage(({ payload }, sender, reply) => {
+  phonePair.handle(payload, sender).then(reply, () => reply({ error: '휴대폰 연결 상태를 저장하지 못했어요. 다시 시도해 주세요.' }))
   return true
 }, [MESSAGE_TYPES.PHONE_PAIR])
 
@@ -190,3 +195,4 @@ receiveMessage(({ payload }, sender, reply) => {
   return true
 }, [MESSAGE_TYPES.SET_MODE])
 chrome.tabs.onRemoved.addListener(id => chrome.storage.session.remove('sm_resume_' + id))
+chrome.tabs.onRemoved.addListener(id => { void phonePair.removeTab(id).catch(() => {}) })

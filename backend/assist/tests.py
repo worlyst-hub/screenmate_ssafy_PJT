@@ -1,12 +1,15 @@
+import json
 from unittest.mock import call, patch
 
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.urls import reverse
 from rest_framework.test import APITestCase
 
 
 class AnswerTests(APITestCase):
     def setUp(self):
+        cache.clear()
         self.client.force_authenticate(get_user_model().objects.create_user(username="reader"))
         self.url = reverse("answer-create")
 
@@ -42,3 +45,45 @@ class AnswerTests(APITestCase):
         self.assertEqual(response["Content-Type"], "audio/mpeg")
         self.assertEqual(response["X-ScreenMate-Voice-Provider"], "azure")
         self.assertEqual(synthesize.call_args.args[0], text)
+
+    @patch("assist.answers.model_config", return_value=("endpoint", "key", "model"))
+    @patch("assist.answers.request_json", return_value={"answer": "페이지 안내입니다."})
+    def test_page_is_masked_and_only_visible_content_reaches_model(self, ask, _config):
+        page = {"title": "연락처 010-1234-5678", "url": "https://private.test",
+                "inputs": [{"value": "비밀 입력"}], "blocks": [
+                    {"type": "heading", "text": "신청 안내", "level": 1},
+                    {"type": "paragraph", "text": "주민번호 900101-1234567"},
+                    {"type": "list", "items": ["전화 010-9999-8888", "오늘 마감"]},
+                    {"type": "input", "text": "비밀 입력"}]}
+        result = self.client.post(self.url, {"text": "이 사이트는 뭐야?", "page": page}, format="json")
+        self.assertEqual(result.status_code, 200)
+        data = ask.call_args.args[2]
+        self.assertEqual(data["page"], {"title": "연락처 [가림]", "blocks": [
+            {"type": "heading", "text": "신청 안내"},
+            {"type": "paragraph", "text": "주민번호 [가림]"},
+            {"type": "list", "items": ["전화 [가림]", "오늘 마감"]}]})
+        self.assertEqual(data["question"], "이 사이트는 뭐야?")
+
+    @patch("assist.answers.model_config", return_value=("endpoint", "key", "model"))
+    @patch("assist.answers.request_json", return_value={"answer": "안내입니다."})
+    def test_large_page_drops_trailing_blocks_within_byte_limit(self, ask, _config):
+        blocks = [{"type": "paragraph", "text": str(i) + "가" * 990} for i in range(100)]
+        result = self.client.post(self.url, {"text": "여기 설명해 줘", "page": {
+            "title": "안내", "blocks": blocks}}, format="json")
+        self.assertEqual(result.status_code, 200)
+        page = ask.call_args.args[2]["page"]
+        self.assertLessEqual(len(json.dumps(page, ensure_ascii=False).encode()), 64000)
+        self.assertGreater(len(page["blocks"]), 0)
+        self.assertLess(len(page["blocks"]), 80)
+        self.assertEqual(page["blocks"], blocks[:len(page["blocks"])])
+
+    @patch("assist.answers.model_config", return_value=("endpoint", "key", "model"))
+    @patch("assist.answers.request_json", return_value={"answer": "일반 안내입니다."})
+    def test_unusable_page_falls_back_to_question_only(self, ask, _config):
+        for page in [None, {}, {"title": "안내", "blocks": []},
+                     {"title": "안내", "blocks": [{"type": "input", "text": "비밀"}]},
+                     {"title": "안내", "blocks": [{"type": "paragraph", "text": "  "}]}]:
+            with self.subTest(page=page):
+                result = self.client.post(self.url, {"text": "질문", "page": page}, format="json")
+                self.assertEqual(result.status_code, 200)
+                self.assertEqual(ask.call_args.args[2], {"question": "질문"})

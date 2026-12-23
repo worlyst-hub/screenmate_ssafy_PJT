@@ -11,8 +11,9 @@ test('background의 질문 다듬기 메시지를 기존 답변·검색과 분�
   let response = { ok: true, json: async () => ({ query: '서울 날씨' }) }
   globalThis.screenmateTestPost = async (...args) => { calls.push(args); return response }
   const session = new Map()
+  const removed = []
   globalThis.chrome = {
-    tabs: { onRemoved: { addListener() {} } },
+    tabs: { onRemoved: { addListener: listener => removed.push(listener) } },
     storage: { session: {
       get: async key => ({ [key]: session.get(key) }),
       set: async entries => Object.entries(entries).forEach(([key, value]) => session.set(key, value)),
@@ -60,4 +61,21 @@ test('background의 질문 다듬기 메시지를 기존 답변·검색과 분�
   response = { ok: true, json: async () => ({ answer: '기존 답변' }) }
   assert.deepEqual(await send({ question: '기존 질문' }), { data: { answer: '기존 답변' } })
   assert.equal(calls.at(-1)[0], '/answers/')
+  assert.deepEqual(calls.at(-1)[1], { text: '기존 질문' })
+  const page = { title: '신청 안내', blocks: [{ type: 'paragraph', text: '오늘 마감' }],
+    url: 'https://example.test/private', inputs: [{ value: '비밀' }], actions: [{ id: 'a1' }] }
+  await send({ question: '여기는 무슨 사이트야?', page })
+  assert.deepEqual(calls.at(-1)[1], { text: '여기는 무슨 사이트야?', page: { title: page.title, blocks: page.blocks } })
+
+  const phone = (tab, payload) => new Promise(resolve => {
+    for (const listener of listeners) listener({ type: MESSAGE_TYPES.PHONE_PAIR, payload }, { tab: { id: tab }, frameId: 0 }, resolve)
+  })
+  response = { ok: true, json: async () => ({ id: 41 }) }
+  await phone(1, { action: 'create', tabId: 2 })
+  response = { ok: true, json: async () => ({ status: 'connected', items: [{ id: 9, text: '3번 클릭' }] }) }
+  await phone(1, { action: 'poll', id: 41 })
+  assert.deepEqual(await phone(2, { action: 'resume', tabId: 1 }), { data: null })
+  assert.deepEqual(await phone(1, { action: 'resume' }), { data: { id: 41, after: 9 } })
+  for (const listener of removed) listener(1)
+  assert.deepEqual(await phone(1, { action: 'resume' }), { data: null })
 })
