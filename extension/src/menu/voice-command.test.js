@@ -5,6 +5,16 @@ import { collectPage } from './readable-page.js'
 import { validatePageModel } from '../shared/schema.js'
 import { JSDOM } from 'jsdom'
 
+test('현재 페이지를 가리키는 요약 요청만 요약 명령으로 처리한다', () => {
+  for (const text of ['기사 요약해줘', '이 기사 요약해 줘', '현재 페이지 요약해 줘',
+    '지금 화면 요약', '이 사이트 요약해 줘', '여기 내용 요약해 주세요', '요약 듣기']) {
+    assert.deepEqual(voiceCommand(text), { action: 'SUMMARIZE' }, text)
+  }
+  for (const text of ['삼국지 요약해 줘', '요약이 뭐야', '3번 기사 요약해 줘', '삼 번 기사 요약해 줘']) {
+    assert.equal(voiceCommand(text), null, text)
+  }
+})
+
 test('정해진 말만 명령으로 분류하고 질문과 결제 문장은 실행하지 않는다', () => {
   assert.deepEqual(voiceCommand('3번 눌러 줘.'), { action: 'OPEN', target: '3' })
   assert.equal(voiceCommand('글씨 크게').direction, 'in')

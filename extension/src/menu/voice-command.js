@@ -24,6 +24,6 @@ export function voiceCommand(input) {
   if (/^번호(숨겨줘|꺼줘)$/.test(text)) return { action: 'MODE', value: 'off' }
   if (/^쉬운화면켜(줘)?$/.test(text)) return { action: 'MODE', value: 'easy' }
   if (/^쉬운화면꺼(줘)?$/.test(text)) return { action: 'MODE', value: 'off' }
-  if (/^요약(해줘|해주세요|듣기)?$/.test(text)) return { action: 'SUMMARIZE' }
+  if (/^(?:(?:(?:이|현재|지금)?(?:기사|페이지|화면|사이트|내용|글)|여기(?:내용)?)(?:을|를)?)?요약(해줘|해주세요|듣기)?$/.test(text)) return { action: 'SUMMARIZE' }
   return null
 }
