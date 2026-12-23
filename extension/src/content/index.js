@@ -81,7 +81,8 @@ async function refreshOverlay({ preload = true, selectedTab = null } = {}) {
     if (!active()) return
     let page = await collectPage()
     if (!active()) return
-    page = preload ? await preloadTabs(page, { signal: controller.signal }) : cacheSelectedTabs(page, currentMeta ?? {})
+    // 다음에서는 탭을 미리 클릭하지 않고 선택된 탭을 즉시 그린다.
+    page = preload && location.hostname !== 'www.daum.net' ? await preloadTabs(page, { signal: controller.signal }) : cacheSelectedTabs(page, currentMeta ?? {})
     if (!active()) return
     const { model, meta } = page
     if (!validatePageModel(model).ok) {

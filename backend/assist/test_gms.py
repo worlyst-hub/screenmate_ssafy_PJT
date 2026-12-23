@@ -87,3 +87,19 @@ class GMSIntegrationTests(APITestCase):
                 self.assertEqual(self.client.post("/api/answers/", {"text": "안녕"}).status_code, 503)
             self.assertEqual(self.client.post("/api/answers/", {"text": "안녕"}).status_code, 429)
         post.assert_not_called()
+
+    def test_auto_model_and_summary_fallback(self, post):
+        from .llm import model_config
+        payload = {"title": "신청 안내", "source": "current-tab", "blocks": [
+            {"type": "paragraph", "text": "이번 신청은 금요일까지 가능합니다. 이번 신청은 금요일까지 가능합니다! 준비 서류를 확인하세요."}]}
+        with patch.dict("os.environ", LLM_MOCK="auto"):
+            self.assertEqual(model_config()[2], "gpt-5.4-mini")
+            with patch.dict("os.environ", GMS_API_KEY=""):
+                self.assertIsNone(model_config())
+                response = self.client.post("/api/summaries/", payload, format="json")
+                self.assertEqual(response.data["method"], "extractive")
+                self.assertEqual(len(response.data["sentences"]), 2)
+                post.assert_not_called()
+            post.return_value.json.return_value = {"choices":[{"message":{"content":'{"sentences":["금요일까지 서류를 확인해 신청하세요."]}'}}]}
+            result = self.client.post("/api/summaries/", payload, format="json")
+            self.assertEqual(result.data["method"], "gms")

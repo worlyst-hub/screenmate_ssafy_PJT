@@ -45,6 +45,7 @@ async function copyAddress(address) {
 <template>
   <AccountPage>
     <h1>설치·사용 안내</h1>
+    <p v-if="!deployed" class="alert alert-info">이 페이지는 로컬 개발용이에요. 휴대폰과 연결하려면 <a href="https://screenmate-ssafy.onrender.com/install">배포용 설치 안내</a>에서 확장 프로그램을 받으세요.</p>
     <p>지금은 Chrome 웹 스토어에 등록하기 전이에요. 압축을 푼 파일을 개발자 모드로 설치해 주세요.</p>
     <a v-if="deployed" class="btn btn-outline-dark me-2 mb-4" :href="'/' + folder + '.zip'" download>Chrome 확장 프로그램 {{ version }} 받기</a>
     <button v-if="deployed" class="btn btn-outline-dark me-2 mb-4" @click="checkExtension">설치 버전과 로그인 확인</button>

@@ -8,7 +8,7 @@ def find_terms(text, limit=15):
     matches = []
     normalized_text = text.casefold()
     for term, alternative in EasyTerm.objects.values_list("term", "alternative"):
-        if len(term) < 2:
+        if len(term) < 2 or term.casefold() not in normalized_text:
             continue
         match = re.search(r"(?<!\w)" + re.escape(term.casefold()) + r"(?!\w)", normalized_text)
         if match:

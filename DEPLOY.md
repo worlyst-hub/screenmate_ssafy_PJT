@@ -46,7 +46,7 @@ git switch master && git pull --ff-only origin master && py setup_screenmate.py
 | SCREENMATE_WEB_ORIGIN | Render 기본 주소를 쓰면 생략. 직접 연결한 도메인이 있을 때만 최종 HTTPS 주소를 지정 |
 | DATABASE_URL | Session pooler 연결 문자열. 실행 시에만 주입 |
 | SECRET_KEY | 새로 만든 50자 이상의 무작위 값. 실행 시에만 주입 |
-| LLM_MOCK | 처음에는 True. 실제 호출 시 False |
+| LLM_MOCK | auto는 GMS_API_KEY를 등록하면 실제 호출. True는 크레딧 사용 중지 |
 | GMS_API_KEY | 실제 호출 시에만 실행 환경에 저장 |
 | GMS_BASE_URL | https://gms.ssafy.io/gmsapi/api.openai.com/v1 |
 | GMS_MODEL / GMS_STT_MODEL | gpt-5.4-mini / whisper-1 |

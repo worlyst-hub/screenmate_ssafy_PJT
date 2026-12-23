@@ -13,7 +13,7 @@ services:
       - key: DATABASE_URL
         sync: false
       - key: LLM_MOCK
-        value: "True"
+        value: "auto"
       - key: GMS_BASE_URL
         value: https://gms.ssafy.io/gmsapi/api.openai.com/v1
       - key: GMS_MODEL

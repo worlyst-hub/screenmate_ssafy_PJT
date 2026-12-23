@@ -240,3 +240,14 @@ test('T-30 실시간 순위 줄은 화면이 잰 수만큼 번호 버튼, 계정
   isSequential(view)
   assert.equal(buildWidgetView(model, meta, { rankLimit: 1 }).side.find(widget => widget.kind === 'rank').lines.length, 1)
 })
+
+test('다음에서 검색창과 중복된 검색 추천과 바로가기는 카드에서 제외한다', async t => {
+  const { model, meta } = await collectPage({ doc: await loadFixture(t, 'portal-header-shortcuts', 'https://www.daum.net/?t__nil_top=refresh') })
+  const id = model.inputs.find(input => input.id === meta.searchInputId).submit_id
+  meta.shortcuts.unshift(id)
+  const view = buildWidgetView(model, meta, { recommendations: [{ id, reason: '자주 선택함' }] })
+  assert.ok(view.search)
+  assert.ok(!view.shortcuts.some(item => item.id === id))
+  assert.equal(view.numbers.filter(item => item.kind === 'search').length, 1)
+  isSequential(view)
+})

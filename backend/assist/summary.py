@@ -57,6 +57,23 @@ def summarize(title, blocks, source=None):
             words = set(re.findall(r"[가-힣A-Za-z0-9]{2,}", text.lower()))
             return min(4, len(words & keywords)) + bool(DETAIL.search(text)) - index / 20
 
-        picked = sorted(enumerate(sentences), key=score, reverse=True)[:3]
+        picked = []
+        used = []
+        budget = 200
+        for index, line in sorted(enumerate(sentences), key=score, reverse=True):
+            words = set(re.findall(r"[가-힣A-Za-z0-9]+", line.casefold()))
+            if not words or any(len(words & prev) / len(words | prev) >= .65 for prev in used):
+                continue
+            if len(line) > budget and picked:
+                continue
+            if len(line) > budget:
+                line = line[:budget - 1].rsplit(" ", 1)[0] + "…"
+            picked.append((index, line))
+            used.append(words)
+            budget -= len(line)
+            if len(picked) >= min(3, (len(sentences) + 1) // 2):
+                break
+        if not picked:
+            raise ValueError("No meaningful text")
         sentences = [text for _, text in sorted(picked)]
     return {"title": easy(title), "sentences": sentences}

@@ -59,12 +59,6 @@ test('T-23 메뉴의 실제 렌더링과 비동기 흐름', async t => {
   const button = label => [...root.querySelectorAll('button')].find(element => element.getAttribute('aria-label') === label)
   const click = async label => { assert.ok(button(label), label); button(label).click(); await flush() }
   const key = async value => { window.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: value, cancelable: true })); await flush() }
-  const input = async value => {
-    const element = root.querySelector('#sm-query')
-    element.value = value
-    element.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
-    await flush()
-  }
   const transcript = async text => {
     for (const listener of listeners) listener({ type: MESSAGE_TYPES.SPEECH_TEXT, payload: { transcript: text } }, {}, () => {})
     await flush()
@@ -131,56 +125,27 @@ test('T-23 메뉴의 실제 렌더링과 비동기 흐름', async t => {
     assert.ok(button('2 요약 듣기'))
   })
 
-  await t.test('통합 메뉴에서 무료 풀이와 AI 답변을 구분하고 화면 명령은 자동 전송하지 않는다', async () => {
-    await mount(() => ({ data: { answer: '쉬운 답변' } }))
-    await click('4 질문하기 펼치기')
-    await click('이 글의 쉬운 말 풀이')
-    assert.ok(root.querySelector('section[aria-label="쉬운 말 풀이"]'))
-    await transcript('글자 크게')
-    assert.ok(root.textContent.includes('화면 명령 실행'))
-    assert.equal(calls.length, 0)
-    await input('글자 크기 설정 방법')
-    await click('AI에게 질문하기')
-    assert.deepEqual(calls.at(-1).payload, { question: '글자 크기 설정 방법' })
-    assert.ok(root.textContent.includes('쉬운 답변'))
+  await t.test('말로 질문하기는 추가 버튼 없이 마이크를 열고 이전 답변을 비운다', async () => {
+    await mount(({payload}) => payload.question ? { data: {answer:'첫 답변'} } : {ok:true})
+    await transcript('질문입니다')
+    assert.ok(root.textContent.includes('첫 답변'))
+    await click('4 말로 질문하기')
+    assert.deepEqual(calls.at(-1).payload, {openMicrophone:true})
+    assert.ok(!root.textContent.includes('첫 답변'))
+    assert.equal(root.querySelector('input'), null)
+    assert.equal(root.querySelectorAll('#sm-drawer button').length, 4)
   })
 
-  await t.test('질문 다듬기 → 검색 → 다시 묻기와 마이크 입력을 처리한다', async () => {
-    await mount(({ payload }) => payload.refine ? { data: { query: '서울 날씨' } } : {
-      data: { items: [{ url: 'https://example.test', title: '오늘 날씨', description: '맑음' }] },
-    })
-    await click('4 질문하기 펼치기')
-    await input('  오늘 그거 날씨  ')
-    await click('4-1 질문 다듬기')
-    assert.deepEqual(calls.at(-1).payload, { refine: '오늘 그거 날씨' })
-    assert.ok(root.textContent.includes('서울 날씨'))
-    await click('4-3 이걸로 검색')
-    assert.deepEqual(calls.at(-1).payload, { query: '서울 날씨' })
-    assert.equal(root.querySelector('a').target, '_blank')
-    await click('4-4 다시 묻기')
-    assert.equal(root.querySelector('.sm-refined'), null)
-    assert.equal(root.querySelector('a'), null)
-    assert.equal(shadow.activeElement, root.querySelector('input'))
-    await click('ScreenMate 메뉴 닫기')
-    await transcript('내일 날씨')
-    assert.equal(root.querySelector('input').value, '내일 날씨')
-    assert.deepEqual(calls.at(-1).payload, { refine: '내일 날씨' })
-    assert.ok(button('4 질문하기 접기'))
-  })
-
-  await t.test('수정한 질문에 이전 다듬기·검색 응답을 표시하지 않는다', async () => {
+  await t.test('이전 질문의 늦은 응답을 무시한다', async () => {
     const old = deferred()
     await mount(() => old.promise)
-    await click('4 질문하기 펼치기')
-    await input('이전 질문')
-    await click('4-1 질문 다듬기')
-    await input('새 질문')
-    old.resolve({ data: { query: '이전 검색어' } })
+    await transcript('첫 질문')
+    respond = () => ({data:{answer:'새 답변'}})
+    await transcript('새 질문')
+    old.resolve({data:{answer:'오래된 답변'}})
     await flush()
-    assert.equal(root.querySelector('.sm-refined'), null)
-    respond = () => ({ error: '검색할 내용을 다시 말해 주세요.' })
-    await click('4-1 질문 다듬기')
-    assert.ok(root.textContent.includes('검색할 내용을 다시 말해 주세요.'))
+    assert.ok(root.textContent.includes('새 답변'))
+    assert.ok(!root.textContent.includes('오래된 답변'))
   })
 
   await t.test('연결 실패 후 다시 시도하면 QR을 표시한다', async () => {
@@ -232,25 +197,20 @@ test('T-23 메뉴의 실제 렌더링과 비동기 흐름', async t => {
     assert.equal(root.querySelector('[role="dialog"]'), null)
   })
 
-  await t.test('새 녹음은 이전 질문을 지우고 명시적인 번호 클릭은 한 번 실행한다', async () => {
+  await t.test('PC에서 번호 클릭 명령은 AI에 보내지 않고 곧바로 실행한다', async () => {
     await mount()
-    await click('4 질문하기 펼치기')
-    await input('이전 질문')
-    await click('4-2 말로 묻기')
-    assert.equal(root.querySelector('#sm-query').value, '')
-    await transcript('육 번 눌러 줘.')
-    assert.deepEqual(executed, [{ action: 'OPEN', target: '6' }])
+    executed.length = 0
+    await transcript('7번 클릭해 주세요.')
+    assert.deepEqual(executed, [{ action: 'OPEN', target: '7' }])
     assert.ok(!calls.some(({payload}) => payload.refine || payload.question))
-    await transcript('6번')
-    assert.equal(executed.length, 1)
   })
 
-  await t.test('휴대폰 글을 받으면 QR을 닫고 질문을 바로 다듬는다', async t => {
+  await t.test('휴대폰에서 새 번호 명령을 보내면 이전 답변을 지우고 실행한다', async t => {
     let polls = 0
     await mount(({ payload }) => {
       if (payload.action === 'create') return { data: session(9) }
       if (payload.action === 'poll') return { data: { status: 'connected', items: ++polls === 1 ? [] : polls === 2 ? [{ id: 2, text: '버스 시간' }] : [{ id: 3, text: '6번 눌러줘' }] } }
-      if (payload.refine) return { data: { query: '버스 시간표' } }
+      if (payload.question) return { data: { answer: '버스 시간표' } }
       return { ok: true }
     })
     await click('3 휴대폰 연결 QR 열기')
@@ -260,14 +220,12 @@ test('T-23 메뉴의 실제 렌더링과 비동기 흐름', async t => {
     timers.tick(1000)
     await flush()
     assert.equal(root.querySelector('[role="dialog"]'), null)
-    assert.equal(root.querySelector('input').value, '버스 시간')
     assert.ok(root.textContent.includes('버스 시간표'))
-    assert.equal(shadow.activeElement, root.querySelector('input'))
     timers.tick(1000)
     await flush()
-    assert.equal(root.querySelector('input').value, '6번 눌러줘')
+    assert.deepEqual(executed.at(-1), { action: 'OPEN', target: '6' })
     assert.ok(!root.textContent.includes('버스 시간표'))
-    assert.ok(root.textContent.includes('화면 명령 실행'))
+    await click('ScreenMate 메뉴 열기')
     await click('3 휴대폰 연결 끊기')
     assert.ok(calls.some(({ payload }) => payload.action === 'close' && payload.id === 9))
     app.unmount(); app = null
@@ -299,7 +257,7 @@ test('T-23 메뉴의 실제 렌더링과 비동기 흐름', async t => {
     await flush()
     assert.equal(root.querySelector('.sm-handle').style.left, '52px')
     assert.deepEqual([...root.querySelectorAll('.sm-action')].map(el => el.ariaLabel),
-      ['1 쉬운 화면 켜기', '2 요약 듣기', '3 휴대폰 연결 QR 열기', '4 질문하기 펼치기'])
+      ['1 쉬운 화면 켜기', '2 요약 듣기', '3 휴대폰 연결 QR 열기', '4 말로 질문하기'])
     menuSettings.value = null
     await flush()
     assert.equal(root.querySelector('.sm-drawer'), null)

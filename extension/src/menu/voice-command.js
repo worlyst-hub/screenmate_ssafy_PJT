@@ -1,13 +1,18 @@
 // 화면 조작은 명시적으로 고른 명령만 기존 실행기에 넘긴다.
 export function voiceCommand(input) {
-  const text = input.replace(/\s+/g, '').replace(/[.!]+$/, '')
+  const text = input.normalize('NFKC').replace(/[\s,]+/g, '').replace(/[.!?。]+$/, '')
   if (/^뒤로(가|가줘)?$/.test(text)) return { action: 'BACK' }
-  const search = input.trim().match(/^(.+?)\s*검색\s*해\s*줘[.!]*$/)
+  const search = input.trim().match(/^(?:다음에서\s*)?(.+?)\s*(?:검색\s*(?:해\s*(?:줘|주세요))?|찾아\s*(?:줘|주세요))[.!?]*$/)
   if (search?.[1].trim()) return { action: 'SEARCH', query: search[1].trim() }
   const digits = '영일이삼사오육칠팔구'
-  const numbered = text.replace(/^([일이삼사오육칠팔구])번/, (_, digit) => digits.indexOf(digit) + '번')
-  const number = numbered.match(/^([1-9]\d?)번(?:을)?(열어줘|눌러(?:줘|주세요)?|클릭(?:해줘)?|선택(?:해줘)?)?$/)
-  if (number) return { action: 'OPEN', target: number[1] }
+  const number = text.match(/^(?:화면의?)?([1-9]\d?|[일이삼사오육칠팔구]?십[일이삼사오육칠팔구]?|[일이삼사오육칠팔구])번(?:째)?(?:버튼|카드|링크)?(?:을|를)?(?:좀)?(?:(?:열어|눌러|터치해?|클릭해?|선택해?)(?:줘|주세요|줄래|줄래요|봐)?)?$/)
+  if (number) {
+    const raw = number[1]
+    const [ten, unit] = raw.split('십')
+    const target = Number(raw) || (unit === undefined ? digits.indexOf(raw)
+      : (ten ? digits.indexOf(ten) : 1) * 10 + (unit ? digits.indexOf(unit) : 0))
+    return { action: 'OPEN', target: String(target) }
+  }
   if (/^글(자|씨)(를)?(크게|키워줘)$/.test(text)) return { action: 'ZOOM', direction: 'in' }
   if (/^글(자|씨)(를)?(작게|줄여줘)$/.test(text)) return { action: 'ZOOM', direction: 'out' }
   if (/^(아래로|내려줘)$/.test(text)) return { action: 'SCROLL', direction: 'down' }

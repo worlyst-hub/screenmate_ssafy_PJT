@@ -1,3 +1,4 @@
+import { duplicateSearchIds } from './view/easyView.js'
 import { shallowRef } from 'vue'
 import { MESSAGE_TYPES, sendMessage } from '../shared/messages.js'
 import { isSensitiveInput } from './executor.js'
@@ -78,6 +79,9 @@ export function recommendationPayload(model, doc, location, meta) {
         ...(meta?.sections ?? []).filter(section => section.actionIds?.includes(widget.sectionKey)
           || section.actionIds?.includes(widget.key)).flatMap(section => section.actionIds)]),
   ].filter(Boolean))
+  const search = model.inputs?.find(input => input.kind === 'search' && !input.sensitive &&
+    (meta?.searchInputId === undefined || meta.searchInputId === input.id))
+  for (const id of duplicateSearchIds(model, meta ?? {}, search)) controls.add(id)
   const actions = (model.actions ?? []).filter(action => !controls.has(action.id) && safeAction(action, model, doc)
     && (action.kind === 'button' || Array.from(action.label ?? '').length <= 25))
     .map(action => ({ id: action.id, no: action.no, label: safeLabel(action.label), kind: action.kind }))

@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { voiceCommand } from './voice-command.js'
 import { glossary } from './glossary.js'
-import { collectPage } from './readable-page.js'
+import { collectPage, localHighlights } from './readable-page.js'
 import { MESSAGE_TYPES, receiveMessage, sendMessage } from '../shared/messages.js'
 import { clampCircle, placeDrawer } from './position.js'
 
@@ -197,86 +197,47 @@ onUnmounted(() => {
   window.removeEventListener('keydown', closeWithEscape, true)
 })
 
-const terms = ref(null)
-
-function explainPage() {
-  const text = (ctx.getPageModel?.() ?? collectPage()).blocks.map(block => block.text).join('\n')
-  terms.value = glossary(text)
-}
-
-async function readTerm(item) {
-  try {
-    const result = await sendMessage(MESSAGE_TYPES.SPEAK, { text: item.term + '. ' + item.alternative })
-    if (!result?.ok && !result?.cancelled) throw Error()
-  } catch {
-    status.value = '풀이를 읽지 못했어요.'
-  }
-}
 const answer = ref('')
-const answerError = ref('')
-let answerRevision = 0
-const answering = ref(false)
-const suggestion = ref(null)
-const interpreting = ref(false)
-const labels = { BACK: '뒤로 가기', SUMMARIZE: '요약 듣기', in: '글자 크게', out: '글자 작게', up: '위로', down: '아래로' }
-async function interpret() {
-  resetQuestion()
-  const version = refineRevision
-  interpreting.value = true
-  try {
-    const result = await sendMessage(MESSAGE_TYPES.SPEECH_TEXT, { interpret: query.value })
-    if (version !== refineRevision) return
-    const command = result?.data
-    if (['BACK', 'ZOOM', 'SCROLL', 'SUMMARIZE'].includes(command?.action)) suggestion.value = command
-    else searchStatus.value = result?.error || command?.reply || '명령을 다시 말해 주세요.'
-  } catch {
-    if (version === refineRevision) searchStatus.value = '명령 해석 서버에 연결하지 못했어요.'
-  } finally {
-    if (version === refineRevision) interpreting.value = false
-  }
+const searchStatus = ref('')
+const searchLink = ref('')
+let requestRevision = 0
+
+function resetQuestion() {
+  ++requestRevision
+  answer.value = searchStatus.value = searchLink.value = ''
 }
-async function runLocal() {
-  const command = voiceCommand(query.value) || suggestion.value
-  if (!command) return
-  if (!suggestion.value) {
-    void sendMessage(MESSAGE_TYPES.SPEECH_TEXT, { recordAction: command.action }).catch(() => {})
-  }
-  suggestion.value = null
-  if (command.action === 'SUMMARIZE') return read()
-  if (command.action === 'ZOOM' && !ctx.isOverlayOpen()) ctx.openOverlay()
-  if (command.action === 'OPEN' && !ctx.isOverlayOpen() && !ctx.hasBadges?.()) {
-    searchStatus.value = '먼저 쉬운 화면을 열고 버튼 번호를 확인해 주세요.'
+
+async function respondToSpeech(text, current) {
+  if (/^(이 글의? )?쉬운 ?말(로)?( 풀이| 바꿔 ?줘)?[.!]?$/.test(text)) {
+    const terms = glossary(collectPage().blocks.map(block => block.text).join(' '))
+    answer.value = terms.map(item => item.term + ' → ' + item.alternative).join(' · ') || '풀이할 단어를 찾지 못했어요.'
     return
   }
-  const result = await ctx.runCommand(command)
-  searchStatus.value = result?.message || '화면을 확인해 주세요.'
-}
-
-async function ask() {
-  if (!query.value.trim()) return
-  const current = ++answerRevision
-  answerError.value = ''
-  answering.value = true
-  answer.value = ''
-  try {
-    const result = await sendMessage(MESSAGE_TYPES.SPEECH_TEXT, { question: query.value })
-    if (current !== answerRevision) return
-    if (result?.data?.answer) answer.value = result.data.answer
-    else answerError.value = result?.error ?? 'AI 답변을 받지 못했어요.'
-  } catch {
-    if (current === answerRevision) answerError.value = 'AI 답변 서버에 연결할 수 없어요.'
-  } finally {
-    if (current === answerRevision) answering.value = false
+  const command = voiceCommand(text)
+  if (command) {
+    if (command.action === 'SUMMARIZE') return read()
+    if (command.action === 'OPEN' && !ctx.isOverlayOpen() && !ctx.hasBadges?.()) {
+      searchStatus.value = '먼저 쉬운 화면을 켜고 보이는 번호를 말해 주세요.'
+      return
+    }
+    if (command.action === 'ZOOM' && !ctx.isOverlayOpen()) ctx.openOverlay()
+    void sendMessage(MESSAGE_TYPES.SPEECH_TEXT, { recordAction: command.action }).catch(() => {})
+    const result = await ctx.runCommand(command)
+    if (current !== requestRevision) return
+    if (result?.ok || result?.needsConfirm) opened.value = false
+    else searchStatus.value = result?.message || '현재 화면의 번호를 확인해 주세요.'
+    return
   }
-}
-
-
-async function readAnswer() {
-  try {
-    const result = await sendMessage(MESSAGE_TYPES.SPEAK, { text: answer.value })
-    if (!result?.ok && !result?.cancelled) throw Error()
-  } catch {
-    answerError.value = '답변 음성을 재생하지 못했어요.'
+  searchStatus.value = '답변을 준비하고 있어요.'
+  const result = await sendMessage(MESSAGE_TYPES.SPEECH_TEXT, { question: text })
+  if (current !== requestRevision) return
+  if (result?.data?.answer) {
+    searchStatus.value = ''
+    answer.value = result.data.answer
+    void sendMessage(MESSAGE_TYPES.SPEAK, { text: answer.value, preferLocal: true }).catch(() => {})
+  } else {
+    searchStatus.value = result?.error || '답변을 받지 못했어요.'
+    searchLink.value = 'https://search.daum.net/search?' + new URLSearchParams({ q: text })
   }
 }
 
@@ -284,22 +245,10 @@ const busy = ref(false)
 const status = ref('')
 const summary = ref(null)
 const overlayOpen = ref(false)
-const numbered = ref(false)
-const questionOpened = ref(false)
-const queryInput = ref(null)
-const query = ref('')
-const refinedQuery = ref('')
-const refining = ref(false)
-const searchResults = ref(null)
-const searchStatus = ref('')
-const searching = ref(false)
 let revision = 0
-let refineRevision = 0
-let searchRevision = 0
 let overlayTimer
 
 function syncOverlay() {
-  numbered.value = Boolean(ctx.hasBadges?.())
   overlayOpen.value = Boolean(ctx.isOverlayOpen())
 }
 
@@ -313,70 +262,10 @@ function toggleOverlay() {
 
 watch(opened, value => {
   clearInterval(overlayTimer)
-  if (!value) return
+  if (!value) { resetQuestion(); return }
   syncOverlay()
   overlayTimer = setInterval(syncOverlay, 1000)
 })
-
-function resetQuestion() {
-  interpreting.value = false
-  suggestion.value = null
-  ++answerRevision
-  answering.value = false
-  answer.value = answerError.value = ''
-  ++refineRevision
-  ++searchRevision
-  refining.value = false
-  searching.value = false
-  refinedQuery.value = ''
-  searchResults.value = null
-  searchStatus.value = ''
-}
-
-function askAgain() {
-  query.value = ''
-  resetQuestion()
-  queryInput.value?.focus()
-}
-
-async function refineQuestion() {
-  resetQuestion()
-  if (!query.value.trim()) {
-    searchStatus.value = '궁금한 내용을 입력해 주세요.'
-    return
-  }
-  const current = refineRevision
-  refining.value = true
-  try {
-    const result = await sendMessage(MESSAGE_TYPES.SPEECH_TEXT, { refine: query.value.trim().slice(0, 300) })
-    if (current !== refineRevision) return
-    if (!result?.data?.query?.trim()) throw Error(result?.error ?? '검색할 내용을 다시 말해 주세요.')
-    refinedQuery.value = result.data.query
-  } catch (error) {
-    if (current === refineRevision) searchStatus.value = error.message || '검색할 내용을 다시 말해 주세요.'
-  } finally {
-    if (current === refineRevision) refining.value = false
-  }
-}
-
-async function search() {
-  const current = ++searchRevision
-  if (!refinedQuery.value.trim()) return
-  searching.value = true
-  searchResults.value = null
-  searchStatus.value = '다음에서 검색하고 있어요.'
-  try {
-    const result = await sendMessage(MESSAGE_TYPES.SPEECH_TEXT, { query: refinedQuery.value })
-    if (current !== searchRevision) return
-    if (!result?.data) throw Error(result?.error ?? '검색 서버를 확인해 주세요.')
-    searchResults.value = result.data
-    searchStatus.value = result.data.items.length ? '' : '검색 결과가 없어요.'
-  } catch (error) {
-    if (current === searchRevision) searchStatus.value = error.message
-  } finally {
-    if (current === searchRevision) searching.value = false
-  }
-}
 
 const PHONE_SCAN_HINT = '휴대폰 기본 카메라로 QR을 비춰 주세요'
 const phoneOpened = ref(false)
@@ -456,7 +345,7 @@ async function pollPhone(id, after, current) {
         after = last.id
         if (typeof last.text === 'string' && last.text.trim()) {
           phoneOpened.value = false
-          acceptTranscript(last.text, true)
+          acceptTranscript(last.text)
         }
       }
     }
@@ -511,28 +400,25 @@ async function openPhoneWeb() {
 }
 
 function openMicrophone() {
-  query.value = ''
   resetQuestion()
-  sendMessage(MESSAGE_TYPES.SPEECH_TEXT, { openMicrophone: true }).catch(() => {
-    searchStatus.value = '마이크 화면을 열 수 없어요. 검색어를 직접 입력할 수 있어요.'
+  if (busy.value) stop()
+  const current = requestRevision
+  sendMessage(MESSAGE_TYPES.SPEECH_TEXT, { openMicrophone: true }).then(result => {
+    if (!result?.ok && current === requestRevision) searchStatus.value = '마이크 화면을 열지 못했어요.'
+  }).catch(() => {
+    if (current === requestRevision) searchStatus.value = '마이크 권한을 확인해 주세요.'
   })
 }
 
-function acceptTranscript(text, fromPhone = false) {
+function acceptTranscript(text) {
   if (phoneOpened.value) closePhonePairing(false)
-  query.value = text.trim().slice(0, 300)
-  opened.value = true
-  questionOpened.value = true
-  void nextTick(() => queryInput.value?.focus())
-  const command = voiceCommand(query.value)
-  if (!command) return void refineQuestion()
   resetQuestion()
-  // 휴대폰에서 받은 글이나 번호만 말한 경우에는 PC에서 실행을 확인한다.
-  if (!fromPhone && command.action === 'OPEN' && /눌러|열어|클릭|선택/.test(query.value)) {
-    void runLocal().catch(() => { searchStatus.value = '현재 화면에서 번호를 다시 확인해 주세요.' })
-  } else {
-    searchStatus.value = '화면 명령 실행을 누르면 실행돼요.'
-  }
+  if (busy.value) stop()
+  opened.value = true
+  const current = requestRevision
+  void respondToSpeech(text.trim().slice(0, 300), current).catch(() => {
+    if (current === requestRevision) searchStatus.value = '요청을 처리하지 못했어요. 다시 말해 주세요.'
+  })
 }
 
 const removeListener = receiveMessage(({ payload }, _sender, reply) => {
@@ -568,10 +454,13 @@ async function read() {
     if (!page?.blocks?.length) throw Error('이 페이지에서 읽을 글을 찾지 못했어요.')
     const result = await sendMessage(MESSAGE_TYPES.PAGE_PARSED, page)
     if (current !== revision) return
-    if (!result?.data) throw Error(result?.error ?? '요약 서버에 연결할 수 없어요.')
-    summary.value = result.data
-    status.value = '자연스러운 한국어 음성으로 읽어주고 있어요.'
-    const playback = await sendMessage(MESSAGE_TYPES.SPEAK, { text: result.data.sentences.join(' ') })
+    if (!result?.data) {
+      const text = localHighlights(page)
+      if (!text) throw Error(result?.error ?? '요약할 본문을 찾지 못했어요.')
+      summary.value = { title: page.title, sentences: [text], method: 'extractive' }
+    } else summary.value = result.data
+    status.value = summary.value.method === 'extractive' ? '핵심 문장을 골라 읽고 있어요.' : '요약을 읽고 있어요.'
+    const playback = await sendMessage(MESSAGE_TYPES.SPEAK, { text: summary.value.sentences.join(' '), preferLocal: true, localOnly: !result?.data })
     if (current !== revision) return
     if (!playback?.ok) throw Error('음성을 재생하지 못했어요. 화면의 요약을 확인할 수 있어요.')
     status.value = playback.fallback ? '기본 한국어 음성으로 읽었어요.' : '읽어주기가 끝났어요.'
@@ -593,34 +482,18 @@ watch(() => preferences.value?.menu_open, value => {
 }, { immediate: true })
 watch(actions, ids => {
   if (!ids.includes('phone') && (phoneOpened.value || phoneSession.value)) closePhonePairing()
-  if (!ids.includes('voice')) questionOpened.value = false
   if (busy.value && (!preferences.value || (!ids.includes('summary') && !preferences.value.auto_read))) stop()
 })
-async function toggleNumbers() {
-  try {
-    if (ctx.hasBadges()) ctx.closeOverlay()
-    else await ctx.openBadges()
-    syncOverlay()
-  } catch {
-    status.value = '화면 번호를 표시하지 못했어요.'
-  }
-}
-async function enlarge() {
-  if (!ctx.isOverlayOpen()) ctx.openOverlay()
-  await nextTick()
-  ctx.zoom('in')
-  syncOverlay()
-}
-
 // Only read a foreground page once. Never send automatic readings to a network TTS service.
 let initialized = false
 async function readIntro() {
   if (disposed || document.visibilityState !== 'visible' || !preferences.value?.auto_read) return
-  const text = collectPage().blocks.map(block => block.text).join(' ').slice(0, 950)
+  const page = collectPage()
+  const text = localHighlights(page)
   if (!text || busy.value) return
   const current = ++revision
   busy.value = true
-  status.value = '페이지 앞부분을 읽고 있어요.'
+  status.value = '이 페이지에서 핵심 문장을 골라 읽고 있어요.'
   const result = await sendMessage(MESSAGE_TYPES.SPEAK, { text, localOnly: true }).catch(() => null)
   if (current !== revision) return
   busy.value = false
@@ -680,80 +553,15 @@ onUnmounted(() => document.removeEventListener('DOMContentLoaded', readIntro))
           <svg class="sm-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2" /><path d="M10 18h4" /></svg>
           <span>{{ phoneSession ? '휴대폰 연결 끊기' : '휴대폰 연결' }}</span>
         </button>
-        <button type="button" class="sm-action" :aria-pressed="questionOpened" :aria-expanded="questionOpened"
-          aria-controls="sm-question" :aria-label="questionOpened ? '4 질문하기 접기' : '4 질문하기 펼치기'" @click="questionOpened = !questionOpened">
+        <button type="button" class="sm-action" aria-label="4 말로 질문하기" @click="openMicrophone">
           <span class="sm-number" aria-hidden="true">4</span>
-          <svg class="sm-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h18v14H9l-6 4zM8 8h8M8 12h5" /></svg>
-          <span>질문하기</span><span v-if="questionOpened" class="sm-state">접기</span>
+          <svg class="sm-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3" /><path d="M5 11v2a7 7 0 0 0 14 0v-2M12 20v3" /></svg>
+          <span>말로 질문하기</span>
         </button>
-        <section v-if="questionOpened" id="sm-question" aria-label="질문을 검색어로 다듬기">
-          <button type="button" aria-label="이 글의 쉬운 말 풀이" @click="explainPage">📖 이 글의 쉬운 말 풀이</button>
-          <section v-if="terms" aria-label="쉬운 말 풀이">
-            <p role="status">{{ terms.length ? terms.length + '개 표현을 찾았어요.' : '읽은 글에서 사전에 등록된 표현을 찾지 못했어요.' }}</p>
-            <ol>
-              <li v-for="item in terms" :key="item.term">
-                <strong>{{ item.term }}</strong> → {{ item.alternative }}
-                <button type="button" :aria-label="item.term + ' 풀이 듣기'" @click="readTerm(item)">듣기</button>
-              </li>
-            </ol>
-            <button type="button" @click="terms = null">풀이 닫기</button>
-          </section>
-          <form class="sm-search" @submit.prevent="voiceCommand(query) ? runLocal() : refineQuestion()">
-            <p>PC에서 “6번 눌러 줘”라고 말하면 표시된 번호를 실행해요. 휴대폰 명령은 PC에서 확인해 주세요. 로그인하면 명령 종류와 시간이 기록돼요.</p>
-            <label for="sm-query">궁금한 것을 편하게 적거나 말해 보세요</label>
-            <input id="sm-query" ref="queryInput" v-model="query" maxlength="300" @input="resetQuestion">
-            <div class="sm-button-row">
-              <button v-if="!voiceCommand(query)" type="submit" class="sm-primary" :disabled="refining" :aria-label="refining ? '4-1 질문 다듬는 중' : '4-1 질문 다듬기'">
-                <span aria-hidden="true">4-1</span>
-                <svg class="sm-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16 12-12 4 4L8 20H4zM13 7l4 4" /></svg>
-                {{ refining ? '다듬는 중' : '질문 다듬기' }}
-              </button>
-              <button type="button" aria-label="4-2 말로 묻기" @click="openMicrophone">
-                <span aria-hidden="true">4-2</span>
-                <svg class="sm-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3" /><path d="M5 11v2a7 7 0 0 0 14 0v-2M12 20v3" /></svg>
-                말로 묻기
-              </button>
-            </div>
-            <div class="sm-button-row">
-              <button type="button" v-if="voiceCommand(query)" @click="runLocal">화면 명령 실행</button>
-              <button v-else-if="suggestion" type="button" @click="runLocal">{{ labels[suggestion.direction || suggestion.action] }} 실행</button>
-              <button v-else type="button" :disabled="!query.trim() || interpreting" @click="interpret">{{ interpreting ? '해석 중…' : 'AI로 화면 명령 해석' }}</button>
-              <button v-if="!voiceCommand(query)" type="button" class="sm-primary" aria-label="AI에게 질문하기" :disabled="!query.trim() || answering" @click="ask">{{ answering ? '답변 생성 중…' : 'AI에게 질문하기' }}</button>
-            </div>
-          </form>
-          <p v-if="answer" role="status">{{ answer }}</p>
-          <p v-if="answerError" role="alert">{{ answerError }}</p>
-          <div class="sm-button-row" v-if="answer">
-            <button type="button" @click="readAnswer">답변 듣기</button>
-            <button type="button" @click="stop">읽기 멈추기</button>
-          </div>
-          <div v-if="refinedQuery" class="sm-refined" aria-label="다듬은 검색어" aria-live="polite">
-            <p class="sm-refined-label">이렇게 찾아볼까요?</p>
-            <p class="sm-refined-query">{{ refinedQuery }}</p>
-            <div class="sm-button-row">
-              <button type="button" class="sm-primary" :disabled="searching" aria-label="4-3 이걸로 검색" @click="search">
-                <span aria-hidden="true">4-3</span>
-                <svg class="sm-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7" /><path d="m15 15 6 6" /></svg>
-                이걸로 검색
-              </button>
-              <button type="button" class="sm-secondary" aria-label="4-4 다시 묻기" @click="askAgain">
-                <span aria-hidden="true">4-4</span>
-                <svg class="sm-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10a8 8 0 1 1 1 8M4 3v7h7" /></svg>
-                다시 묻기
-              </button>
-            </div>
-          </div>
-          <p v-if="searchStatus" role="status">{{ searchStatus }}</p>
-          <section v-if="searchResults?.items.length" aria-label="다음 검색 결과">
-            <h3>{{ searchResults.provider === 'link' ? '다음 검색 바로가기' : '다음 검색 결과' }}</h3>
-            <ol>
-              <li v-for="item in searchResults.items" :key="item.url">
-                <a :href="item.url" target="_blank" rel="noopener noreferrer">{{ item.title }}</a>
-                <p>{{ item.description }}</p>
-              </li>
-            </ol>
-          </section>
-        </section>
+        <div v-if="searchStatus || answer" role="status" class="sm-summary">
+          <p>{{ answer || searchStatus }}</p>
+          <a v-if="searchLink" :href="searchLink" target="_blank" rel="noopener noreferrer">다음에서 찾아보기</a>
+        </div>
       </div>
     </div>
   </section>

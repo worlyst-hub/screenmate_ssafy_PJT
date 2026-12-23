@@ -64,6 +64,26 @@ finish.onclick = () => {
   if (recorder?.state === 'recording') recorder.stop()
 }
 
+async function deliver(text) {
+  const localText = text.trim().slice(0, 300)
+  if (!localText) return
+  try {
+    const result = await sendMessage(MESSAGE_TYPES.SPEECH_TEXT, { localText, sourceTab })
+    if (!result?.ok) throw Error()
+    window.close()
+  } catch {
+    status.textContent = '원래 탭에서 ScreenMate 메뉴를 다시 열어 주세요.'
+  }
+}
+
+document.querySelector('#typed').onsubmit = event => {
+  event.preventDefault()
+  if (record.disabled) return
+  const input = document.querySelector('#request')
+  void deliver(input.value)
+  input.value = ''
+}
+
 const Speech = window.SpeechRecognition || window.webkitSpeechRecognition
 const browser = document.querySelector('#browser')
 if (Speech) {
@@ -76,16 +96,7 @@ if (Speech) {
     status.textContent = '짧게 말해 주세요.'
     recognition.onend = () => { record.disabled = browser.disabled = false }
     recognition.onerror = () => { status.textContent = '인식하지 못했어요. 다시 말하거나 직접 입력해 주세요.' }
-    recognition.onresult = async event => {
-      const localText = event.results[0][0].transcript.trim().slice(0, 300)
-      try {
-        const result = await sendMessage(MESSAGE_TYPES.SPEECH_TEXT, { localText, sourceTab })
-        if (!result?.ok) throw Error()
-        window.close()
-      } catch {
-        status.textContent = '원래 탭에서 ScreenMate 메뉴를 다시 열어 주세요.'
-      }
-    }
+    recognition.onresult = event => deliver(event.results[event.resultIndex][0].transcript)
     try { recognition.start() } catch { recognition.onerror(); recognition.onend() }
   }
 }

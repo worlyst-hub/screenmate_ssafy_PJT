@@ -29,9 +29,17 @@ class Intent(serializers.Serializer):
 def interpret(data):
     text = data["text"].rstrip(".! ")
     compact = re.sub(r"\s+", "", text)
-    match = re.fullmatch(r"([1-9]\d?)번(?:눌러줘|열어줘|선택|클릭)?", compact)
+    match = re.fullmatch(
+        r"([1-9]\d?|[일이삼사오육칠팔구]?십[일이삼사오육칠팔구]?|[일이삼사오육칠팔구])번(?:째)?"
+        r"(?:버튼|카드|링크)?(?:을|를)?(?:좀)?(?:(?:열어|눌러|터치해?|클릭해?|선택해?)(?:줘|주세요|줄래|줄래요|봐)?)?", compact
+    )
     if match:
-        return {"action": "OPEN", "target": match[1]}
+        number = match[1]
+        if not number.isdigit():
+            digits = "영일이삼사오육칠팔구"
+            ten, sep, unit = number.partition("십")
+            number = str((digits.index(ten or "일") * 10 + digits.index(unit)) if sep else digits.index(ten))
+        return {"action": "OPEN", "target": number}
     search = re.fullmatch(r"(.+?)\s*검색\s*해\s*줘", text)
     if search:
         for field in data.get("inputs", []):

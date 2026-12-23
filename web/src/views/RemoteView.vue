@@ -146,13 +146,15 @@ function guide() {
 
 async function ask() {
   if (!query.value.trim()) return
+  const question = query.value.trim()
+  query.value = ''
   const current = ++answerRevision
   stopReading()
   answerError.value = ''
   answering.value = true
   answer.value = ''
   try {
-    const { data } = await client.post('/answers/', { text: query.value }, { timeout: 18000 })
+    const { data } = await client.post('/answers/', { text: question }, { timeout: 18000 })
     if (current === answerRevision) answer.value = data.answer
   } catch (error) {
     if (current === answerRevision) answerError.value = message(error, 'AI 답변을 받지 못했어요.')
@@ -200,9 +202,11 @@ async function readAnswer() {
 
 async function search() {
   if (!query.value.trim()) return
+  const searchText = query.value.trim().slice(0, 200)
+  query.value = ''
   results.value = []
   try {
-    const { data } = await client.get('/search/', { params: { query: query.value.slice(0, 200) } })
+    const { data } = await client.get('/search/', { params: { query: searchText } })
     results.value = data.items
     status.value = data.items.length ? '검색 결과가 나왔어요.' : '검색 결과가 없어요.'
   } catch (error) {
@@ -299,10 +303,10 @@ async function start() {
         const wav = await encodeWav(chunks, active.mimeType)
         const form = new FormData()
         form.append('audio', new Blob([wav], { type: 'audio/wav' }), 'speech.wav')
-        const sent = await phoneRequest(session.value.id + '/utterances/', {
+        await phoneRequest(session.value.id + '/utterances/', {
           method: 'POST', body: form, headers: { 'X-ScreenMate-Phone-Token': phoneToken },
         })
-        status.value = 'PC에 보냈어요. ' + sent.text
+        status.value = 'PC에 보냈어요.'
       } catch (error) {
         status.value = error.message
       } finally {
@@ -377,7 +381,7 @@ onUnmounted(() => {
       </template>
       <form @submit.prevent="ask">
         <label for="phone-search">궁금한 내용을 입력하거나 말해 주세요</label>
-        <input id="phone-search" v-model="query" maxlength="1000" required>
+        <input id="phone-search" autocomplete="off" v-model="query" maxlength="1000" required>
         <button type="submit" :disabled="answering">{{ answering ? '답변을 만들고 있어요' : 'AI에게 질문하기' }}</button>
         <button type="button" @click="search">다음에서 검색</button>
       </form>

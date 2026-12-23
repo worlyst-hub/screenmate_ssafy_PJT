@@ -36,3 +36,12 @@ test('검색어의 띄어쓰기를 유지하고 뒤로 가기와 질문을 구�
   assert.equal(voiceCommand('뒤로 가는 방법은?'), null)
   assert.equal(voiceCommand('검색해 줘'), null)
 })
+
+test('다음 번호와 동의어, 조사, 한국어 수사를 처리한다', () => {
+  for (const phrase of ['7번 눌러줘.', '칠 번 클릭해 줘', '7번 버튼을 클릭해 주세요', '7번 선택해줘', '7번 터치해줘', '7번 열어 줘']) {
+    assert.deepEqual(voiceCommand(phrase), { action: 'OPEN', target: '7' })
+  }
+  assert.equal(voiceCommand('십칠 번 클릭해줘').target, '17')
+  assert.equal(voiceCommand('7번을 누르면 어떻게 돼?'), null)
+  assert.deepEqual(voiceCommand('다음에서 서울 날씨 찾아줘'), {action: 'SEARCH', query: '서울 날씨'})
+})

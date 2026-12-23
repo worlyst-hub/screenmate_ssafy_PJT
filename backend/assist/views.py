@@ -69,34 +69,41 @@ class SummaryView(AssistView):
         if len(packed) > 64000:
             return Response({"detail": "요약할 내용이 너무 길어요."}, status=400)
         try:
-            config = model_config()
+            try:
+                config = model_config()
+            except LLMUnavailable:
+                config = None
             text = "\n".join(block["text"] if "text" in block else "\n".join(block["items"])
                              for block in payload["blocks"]).strip()
             if not text:
                 raise ValueError
-            terms = find_terms(text)
-            cache_input = json.dumps({"model": config[2] if config else None, "terms": terms}, ensure_ascii=False).encode()
+            cache_input = json.dumps({"model": config[2] if config else None}).encode()
             identifier = hashlib.sha256(packed + cache_input).hexdigest()
             key = f"summary:{request.user.pk}:{identifier}"
             result = cache.get(key)
             if result is not None:
                 return Response(result)
+            terms = find_terms(text)
+            result = None
             if config:
-                result = generate_summary(config, payload["title"], text[:10000], terms)
-            else:
+                try:
+                    result = generate_summary(config, payload["title"], text[:10000], terms)
+                except LLMUnavailable:
+                    pass
+            method = "gms" if result else "extractive"
+            if not result:
                 result = summarize(**payload)
                 result["sentences"] = [apply_unambiguous_terms(line, terms) for line in result["sentences"]]
-        except LLMUnavailable:
-            return Response({"detail": "GMS 요약 설정 또는 연결을 확인해 주세요."}, status=503)
         except ValueError:
             return Response({"detail": "읽을 수 있는 본문이 없어요."}, status=400)
 
         result = {
             "id": identifier,
+            "method": method,
             "title": mask_sensitive(result["title"]),
             "sentences": [mask_sensitive(text) for text in result["sentences"]],
         }
-        cache.set(key, result, 300)
+        cache.set(key, result, 30 if config and method == "extractive" else 300)
         return Response(result, status=201)
 
 

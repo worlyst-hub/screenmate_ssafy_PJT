@@ -11,7 +11,9 @@ watch(() => props.search.id, () => {
 
 function submit() {
   if (!query.value.trim()) return
-  emit('command', { action: 'SEARCH', input: props.search.id, query: query.value })
+  const text = query.value.trim()
+  query.value = ''
+  emit('command', { action: 'SEARCH', input: props.search.id, query: text })
 }
 </script>
 

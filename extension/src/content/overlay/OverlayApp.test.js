@@ -357,6 +357,7 @@ test('쉬운 화면의 실제 컴포넌트와 명령 연결', async t => {
     const searchInput = root.querySelector('.sm-page-search input')
     searchInput.value = '도서관'
     assert.deepEqual(await controls.resolveNumber(1, 'OPEN'), { action: 'SEARCH', input: 'i1', query: '도서관' })
+    assert.equal(searchInput.value, '')
     const category = root.querySelector('.sm-category')
     const no = Number(category.querySelector('.sm-action-no').textContent)
     assert.equal(await controls.resolveNumber(no, 'OPEN'), true)

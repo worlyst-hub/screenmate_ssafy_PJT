@@ -27,7 +27,7 @@ class AnswerView(AssistView):
             if config is None:
                 raise LLMUnavailable
         except LLMUnavailable:
-            return Response({"detail": "AI 답변을 쓰려면 서버의 GMS 모델을 설정해 주세요."}, status=503)
+            return Response({"detail": "현재 AI 답변을 사용할 수 없어요. 화면 명령과 다음 검색은 사용할 수 있어요."}, status=503)
 
         try:
             question = mask_sensitive(payload.validated_data["text"])

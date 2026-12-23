@@ -175,7 +175,12 @@ onMounted(() => {
       if (item.kind === 'search') {
         const input = root.value.querySelector('.sm-page-search input')
         input?.focus()
-        if (input?.value.trim()) return { action: 'SEARCH', input: item.target, query: input.value }
+        if (input?.value.trim()) {
+          const query = input.value.trim()
+          input.value = ''
+          input.dispatchEvent(new input.ownerDocument.defaultView.Event('input', { bubbles: true }))
+          return { action: 'SEARCH', input: item.target, query }
+        }
         return true
       }
       if (item.kind === 'expand' || item.kind === 'others') {

@@ -12,6 +12,11 @@ class CommandTests(APITestCase):
         self.bob = get_user_model().objects.create_user(username="bob")
         self.client.force_authenticate(self.alice)
 
+    def test_numbered_click(self):
+        for text in ("7번 눌러줘", "칠 번 클릭해 주세요.", "7번 버튼을 터치해줘"):
+            result = self.client.post("/api/voice-commands/", {"text": text})
+            self.assertEqual(result.data, {"action": "OPEN", "target": "7"})
+
     def test_safe_search_and_private_history(self):
         url = "/api/voice-commands/"
         history = "/api/users/me/voice-commands/"

@@ -1,4 +1,4 @@
-import { buildEasyView } from './easyView.js'
+import { buildEasyView, duplicateSearchIds } from './easyView.js'
 import { topicNames, toServerTopic } from '../collect/topic.js'
 
 // 수집된 상태 문구만 그림으로 바꾼다. 지역명이나 새 날씨 정보는 만들지 않는다.
@@ -47,6 +47,7 @@ export function buildWidgetView(model, meta, { interests = null, expanded = {}, 
   // 알림이 떠 있는 동안에는 기존 알림 우선 화면을 유지한다.
   if (meta.dialog?.actionIds.length || meta.dialog?.blockIds.length) return null
   const easy = buildEasyView(model, meta)
+  const searchIds = duplicateSearchIds(model, meta, easy.home.search)
   const topics = Array.isArray(interests?.topics) ? interests.topics.map(toServerTopic).filter(Boolean) : []
   const labels = topics.map(topic => topicNames[topic])
   const isInterested = tab => topics.includes(toServerTopic(tab.topic)) || labels.includes(tab.label)
@@ -105,7 +106,7 @@ export function buildWidgetView(model, meta, { interests = null, expanded = {}, 
   const activeTab = selectedTabs[picked.key] ?? (picked.tabIds?.includes(meta.preferredTab) ? meta.preferredTab : null)
     ?? (Object.hasOwn(meta.tabItems ?? {}, preferredTab) ? preferredTab : initialTab)
   const mainWidget = { ...picked, title: listTitle(picked) || '오늘의 뉴스', tabIds: picked.tabIds ?? [],
-    items: meta.tabItems?.[activeTab] ?? picked.items }
+    items: (meta.tabItems?.[activeTab] ?? picked.items).filter(item => !searchIds.has(item.id)) }
 
   const numbers = []
   const numbered = (item, kind = 'action', target = item.id) => {
@@ -118,10 +119,10 @@ export function buildWidgetView(model, meta, { interests = null, expanded = {}, 
 
   // 자주 쓰는 서비스 4칸. ★ 추천이 있으면 그 칸에 표시하거나 마지막 칸을 추천으로 바꾼다.
   const accountIds = new Set((meta.accounts ?? []).filter(id => actions.has(id)))
-  const shortcutIds = (meta.shortcuts ?? []).filter(id => actions.has(id) && !accountIds.has(id))
+  const shortcutIds = (meta.shortcuts ?? []).filter(id => actions.has(id) && !accountIds.has(id) && !searchIds.has(id))
   let tiles = shortcutIds.slice(0, 4).map(id => ({ ...actions.get(id) }))
   // 이용 기록이 아닌 기본 추천("화면 위쪽의 주요 버튼")은 ★ 칸으로 만들지 않는다.
-  const pick = recommendations.find(item => actions.has(item.id) && !accountIds.has(item.id) && !isDefaultRecommendation(item))
+  const pick = recommendations.find(item => actions.has(item.id) && !accountIds.has(item.id) && !searchIds.has(item.id) && !isDefaultRecommendation(item))
   if (pick) {
     const tile = { ...actions.get(pick.id), recommended: true, reason: pick.reason || '' }
     const index = tiles.findIndex(item => item.id === pick.id)
@@ -234,7 +235,7 @@ export function buildWidgetView(model, meta, { interests = null, expanded = {}, 
     })
     const groups = item.groups.map((each, index) => ({ ...each, key: `${each.key}:${index}`,
       actions: each.actions.filter(action => {
-        if (duplicate(action)) return false
+        if (searchIds.has(action.id) || duplicate(action)) return false
         remember(action)
         return true
       }), tabs: (each.tabs ?? []).filter(tab => {

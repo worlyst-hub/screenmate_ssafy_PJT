@@ -167,6 +167,17 @@ function buildBaseView(model, meta, { expanded = {} } = {}) {
 }
 
 
+// 검색줄이 있으면 같은 제출 버튼과 포털의 일반 검색 바로가기는 카드로 다시 만들지 않는다.
+export function duplicateSearchIds(model, meta, search) {
+  if (!search) return new Set()
+  const ids = new Set(model.inputs.filter(input => input.id === search.id).map(input => input.submit_id).filter(Boolean))
+  for (const action of [...(model.actions ?? []), ...(model.nav ?? [])]) {
+    const label = (meta.labels?.[action.id] || action.label || '').replace(/\s/g, '')
+    if (/^(?:다음|통합|Daum)?검색(?:하기|버튼|열기)?$/i.test(label)) ids.add(action.id)
+  }
+  return ids
+}
+
 export function buildEasyView(model, meta, { screen = 'home', expanded = {} } = {}) {
   const base = buildBaseView(model, meta, { expanded })
   const all = [...model.actions, ...model.nav.map(item => ({ ...item, kind: 'link' }))]
@@ -177,9 +188,9 @@ export function buildEasyView(model, meta, { screen = 'home', expanded = {} } = 
   const dialogIds = new Set(meta.dialog.actionIds)
   const accountIds = new Set(meta.accounts ?? all.filter(action => !dialogIds.has(action.id)
     && /(?:로그인|회원가입|log\s*in|sign\s*(?:in|up))$/i.test(action.label)).map(action => action.id))
-  const shortcutIds = new Set((meta.shortcuts ?? []).filter(id => !accountIds.has(id)))
-  const searchId = model.inputs.find(input => input.id === base.search?.id)?.submit_id
-  const excluded = new Set([...dialogIds, ...accountIds, ...shortcutIds, searchId])
+  const searchIds = duplicateSearchIds(model, meta, base.search)
+  const shortcutIds = new Set((meta.shortcuts ?? []).filter(id => !accountIds.has(id) && !searchIds.has(id)))
+  const excluded = new Set([...dialogIds, ...accountIds, ...shortcutIds, ...searchIds])
   const categories = []
   const addGroup = (title, group) => {
     let category = categories.find(item => item.title === title)

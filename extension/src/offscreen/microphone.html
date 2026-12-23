@@ -8,7 +8,7 @@
 <body>
   <main>
     <h1>말로 질문하거나 화면 조작하기</h1>
-    <p>“6번 눌러 줘”라고 말하면 원래 탭에서 해당 번호를 실행해요. 질문은 이전 질문을 대신해요.</p>
+    <p>“7번 클릭해 줘”, “서울 날씨 검색해 줘”처럼 말하세요. 일반 질문은 AI에 보내며 GMS 크레딧을 사용할 수 있어요.</p>
     <button type="button" id="browser" hidden>브라우저로 말하기</button>
     <p>Whisper 녹음은 GMS 키가 필요하며 크레딧을 사용해요.</p>
     <div>
@@ -17,6 +17,10 @@
     </div>
 
     <p>브라우저 음성 인식은 브라우저 제공자의 서버에서 처리될 수 있어요. 개인정보는 말하지 마세요.</p>
+    <form id="typed">
+      <label for="request">직접 입력하고 Enter 누르기</label>
+      <input id="request" autocomplete="off" maxlength="300" required>
+    </form>
     <p id="status" role="status"></p>
   </main>
   <script type="module" src="./microphone.js"></script>
